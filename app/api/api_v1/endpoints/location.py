@@ -1,15 +1,46 @@
+from typing import Optional
+
+import numpy
 import requests
 from fastapi import APIRouter, Depends, HTTPException
 from requests import RequestException
-from shapely import errors
+from shapely import errors, get_coordinates
+from shapely.validation import explain_validity
 from sqlalchemy.orm import Session
 
 from api.deps import get_jwt, get_db
 from schemas import Message, LocationCreate, NewLocationWKT, LocationsDB, LocationDB
 from crud import location
-from utils import wkt_centroid_lat_lon
+from utils import centroid_lat_lon, load_wkt_shape
 
 router = APIRouter()
+
+
+def parcel_boundary_problem(
+    geometry
+) -> Optional[str]:
+    """
+    Why a shape read from WKT can't be a parcel boundary, or None when it can. A boundary is a
+    POLYGON or MULTIPOLYGON whose points are all numbers on the globe (longitude -180 to 180, then
+    latitude -90 to 90) and whose edges don't cross.
+    """
+    if geometry.geom_type not in ("Polygon", "MultiPolygon"):
+        return "A parcel boundary must be a POLYGON or MULTIPOLYGON; this WKT is a {}.".format(geometry.geom_type.upper())
+
+    if not numpy.isfinite(get_coordinates(geometry)).all():
+        return "Every point must be two numbers, longitude then latitude; this boundary has a point that is NaN or infinite."
+
+    min_lon, min_lat, max_lon, max_lat = geometry.bounds
+    if not (-180 <= min_lon and max_lon <= 180 and -90 <= min_lat and max_lat <= 90):
+        return ("Every point must be a longitude from -180 to 180 followed by a latitude from -90 to 90;"
+                " this boundary reaches longitude {} to {} and latitude {} to {}."
+                " Check that each point is longitude first, then latitude.").format(min_lon, max_lon, min_lat, max_lat)
+
+    if not geometry.is_valid:
+        return ("The boundary isn't a valid shape ({}). Check that its edges don't cross each other"
+                " and that no part is repeated.").format(explain_validity(geometry))
+
+    return None
 
 @router.post("/parcel-wkt/", response_model=Message, dependencies=[Depends(get_jwt)])
 def add_location_wkt(
@@ -21,10 +52,13 @@ def add_location_wkt(
 
     Each point is longitude then latitude, as in standard WKT. An example of a parcel represented with wkt:
     POLYGON ((21.2 40.2, 21.3 40.3, 25.2 40.5, 23.1 36.1, 21.2 40.2))
+
+    WKT that can't be read gets 400. A shape that isn't a POLYGON or MULTIPOLYGON, has a point off the
+    globe (longitude -180..180, latitude -90..90) or has edges that cross gets 422.
     """
 
     try:
-        c_latitude, c_longitude = wkt_centroid_lat_lon(location_information.coordinates)
+        geometry = load_wkt_shape(location_information.coordinates)
     except (errors.ShapelyError, ValueError) as se:
         raise HTTPException(
             status_code=400,
@@ -32,12 +66,12 @@ def add_location_wkt(
                    " that it encompasses a closed structure. Specific exception information: [{}]".format(se)
         )
 
-    if not (-90 <= c_latitude <= 90 and -180 <= c_longitude <= 180):
-        raise HTTPException(
-            status_code=400,
-            detail="Error, the parcel's centre is at latitude {:.6f}, longitude {:.6f}, which is impossible."
-                   " Each WKT point is longitude first, then latitude.".format(c_latitude, c_longitude)
-        )
+    # Checked before the elevation lookup, so an impossible shape isn't reported as a lookup problem.
+    problem = parcel_boundary_problem(geometry)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+
+    c_latitude, c_longitude = centroid_lat_lon(geometry)
 
     # Check whether opentopo returns an elevation (opentopodata takes "latitude,longitude")
     try:
