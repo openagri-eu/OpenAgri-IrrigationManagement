@@ -18,7 +18,7 @@ def jsonld_get_dataset(dataset: list[Dataset]):
             "@id": "urn:openagri:soilMoistureMonitoring:{}".format(uuid4_temp),
             "@type": ["ObservationCollection"],
             "description": "Monitoring of soil moisture levels at various depths in the soil of a parcel",
-            "resultTime": "{}".format(d.date),
+            "resultTime": d.date.isoformat() if d.date is not None else None,
             "observedProperty": {
                 "@id": "urn:openagri:Moisture:op:{}".format(uuid4_temp),
                 "@type": ["ObservableProperty", "Moisture"],

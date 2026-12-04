@@ -74,7 +74,13 @@ def decode_tipping_bucket_rain(rain_series: pd.Series) -> pd.Series:
 
 
 def preprocess_dataset(data: List[DatasetScheme]) -> pd.DataFrame:
-    """Standard preprocessing: convert to DataFrame, set timestamp index, fill missing rain."""
+    """
+    Standard preprocessing: convert to DataFrame, set timestamp index, fill missing rain.
+
+    Every reading is kept, however many there are per day; per-day figures are aggregated later
+    (rain summed, soil moisture averaged). Only readings with exactly the same time are duplicates
+    (e.g. a file uploaded twice): the one that comes last in `data` is kept.
+    """
     data_dict = [item.model_dump() for item in data]
     df = pd.DataFrame(data_dict)
 
@@ -82,7 +88,8 @@ def preprocess_dataset(data: List[DatasetScheme]) -> pd.DataFrame:
     df['timestamp'] = pd.to_datetime(df['timestamp'])
     df.set_index('timestamp', inplace=True)
 
-    df.sort_index(inplace=True)
+    # A stable sort keeps duplicates in their given order, so 'last' is the one given last.
+    df.sort_index(inplace=True, kind='stable')
     df = df[~df.index.duplicated(keep='last')]
 
     df = _replace_zero_sm_with_nan(df)
@@ -124,7 +131,10 @@ def calculate_field_capacity(
     time_window_hours=settings.FIELD_CAPACITY_WINDOW_HOURS,
     rain_zero_tolerance=settings.RAIN_ZERO_TOLERANCE
 ) -> Union[float, None]:
-    """Calculates weighted field capacity using daily rain totals."""
+    """
+    Calculates weighted field capacity from the peak soil moisture after each large enough rain event.
+    A rain event is a run of consecutive rainy readings, its rain the sum of theirs.
+    """
 
     sm_cols = _extract_sm_cols(df)
     if not sm_cols:
@@ -199,7 +209,10 @@ def detect_weighted_moisture(df: pd.DataFrame) -> pd.Series:
 
     moisture_values = df[soil_cols].div(100)
     weighted_sum = moisture_values.mul(weights, axis=1).sum(axis=1)
-    weighted_avg = weighted_sum / weights.sum()  # normalize to present depths only
+    # Normalise each reading to the depths it actually has: a depth missing from one reading must not
+    # pull that reading (and the day's average) down. A reading with no depth at all becomes NaN.
+    present_weight = moisture_values.notna().mul(weights, axis=1).sum(axis=1)
+    weighted_avg = weighted_sum / present_weight.where(present_weight > 0)
     return weighted_avg
 
 
@@ -215,6 +228,7 @@ def detect_irrigation_from_sm_resposne(
     if weighted_moisture.empty:
         return pd.Series(dtype=float)
 
+    # One value per day, the mean of that day's readings, however many there are.
     daily_sm = (weighted_moisture * 100).resample('1D').mean()
     daily_sm_rise = daily_sm.diff()
 
@@ -296,6 +310,7 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
     start_date = df.index.min().isoformat()
     end_date = df.index.max().isoformat()
 
+    # Rain per calendar day: the sum of that day's readings (already per-interval amounts).
     daily_rain = df['rain'].resample("1D").sum()
 
     irrigation_series = daily_rain[
@@ -349,6 +364,7 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
     oversaturation_dates = detect_weighted_oversaturation(df, weighted_fc)
     stress_dates = detect_weighted_stress_days(df, weighted_fc, stress_threshold_fraction)
 
+    # A day counts once, however many of its readings were above field capacity or below the stress level.
     distinct_saturation_dates = sorted({
         datetime(d.year, d.month, d.day) for d in oversaturation_dates
     })

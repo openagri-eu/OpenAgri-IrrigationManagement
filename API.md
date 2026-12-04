@@ -21,6 +21,7 @@ Request body:
 ```
 
 You can read more about the WKT format [here](https://libgeos.org/specifications/wkt/). \
+Each point is longitude then latitude, in degrees (WKT's "x y" order): the example above lies in Poland, at about latitude 52.29 and longitude 16.40. \
 A polygon is expected here, since farms/parcels/plots of land are very often divided into irregular geometric shapes.
 
 Response example:
@@ -309,6 +310,10 @@ Example responses for GET and DELETE respectively:
 ```
 /api/v1/dataset/
 ```
+
+`date` is the date and time of the reading. A time without an offset is stored as given; one with an offset (such as `Z`) is converted to UTC.
+Send every reading (for example one per hour): where the analysis needs a figure per day, it sums that day's rain and averages that day's soil moisture.
+Readings of a dataset with exactly the same time are duplicates; the one uploaded last is used.
 
 Input JSON:
 

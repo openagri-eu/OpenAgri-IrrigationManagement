@@ -3,7 +3,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class WeightScheme(BaseModel):
@@ -43,6 +43,18 @@ class Dataset(BaseModel):
     rain: float
     temperature: float
     humidity: float
+
+    @field_validator("date")
+    @classmethod
+    def time_without_offset(cls, value: datetime) -> datetime:
+        """
+        Readings are stored with their date and time, without a time zone. A time sent without an offset
+        (e.g. "2024-09-20 03:00:00") is kept as it is; one with an offset ("...Z", "...+02:00") is
+        converted to UTC first, so the database never has to guess what the offset meant.
+        """
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
 
 
 class DatasetAnalysis(BaseModel):
