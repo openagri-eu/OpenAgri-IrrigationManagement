@@ -110,17 +110,11 @@ def fetch_parcel_by_id(
     return parcel
 
 
-def wkt_centroid_lat_lon(
+def load_wkt_shape(
         wkt_text: str
-) -> Tuple[float, float]:
+):
     """
-    (latitude, longitude) of the centre of a WKT shape.
-
-    WKT writes each point as "x y", which for geographic coordinates means longitude first, then
-    latitude: "POLYGON ((23.7283 38.3092, ...))" lies near Athens, at latitude 38.3 and longitude 23.7.
-    Farm Calendar stores parcel boundaries this way and the dashboard asks for them this way.
-
-    Raises shapely's errors, or ValueError for missing or empty input.
+    The shape a WKT text describes. Raises shapely's errors, or ValueError for missing or empty input.
     """
     if not isinstance(wkt_text, str) or not wkt_text.strip():
         raise ValueError("No WKT was given.")
@@ -129,8 +123,32 @@ def wkt_centroid_lat_lon(
     if geometry is None or geometry.is_empty:
         raise ValueError("The WKT shape is empty.")
 
+    return geometry
+
+
+def centroid_lat_lon(
+        geometry
+) -> Tuple[float, float]:
+    """
+    (latitude, longitude) of the centre of a shape read from WKT.
+
+    WKT writes each point as "x y", which for geographic coordinates means longitude first, then
+    latitude: "POLYGON ((23.7283 38.3092, ...))" lies near Athens, at latitude 38.3 and longitude 23.7.
+    Farm Calendar stores parcel boundaries this way and the dashboard asks for them this way.
+    """
     centroid = geometry.centroid
     return float(centroid.y), float(centroid.x)
+
+
+def wkt_centroid_lat_lon(
+        wkt_text: str
+) -> Tuple[float, float]:
+    """
+    (latitude, longitude) of the centre of a WKT shape; see centroid_lat_lon().
+
+    Raises shapely's errors, or ValueError for missing or empty input.
+    """
+    return centroid_lat_lon(load_wkt_shape(wkt_text))
 
 
 def fetch_parcel_lat_lon(
