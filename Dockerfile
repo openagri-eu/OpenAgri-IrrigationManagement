@@ -26,8 +26,8 @@ RUN apt-get update && \
 # set working directory to /code
 WORKDIR /code
 
-COPY requirements.txt /code/
-RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
+COPY requirements.txt constraints.txt /code/
+RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt -c /code/constraints.txt
 
 COPY . /code
 
