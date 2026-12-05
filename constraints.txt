@@ -50,7 +50,7 @@ pydantic==2.13.5
 pydantic_core==2.46.5
 pydantic-settings==2.2.1
 Pygments==2.21.0
-PyJWT==2.8.0
+PyJWT==2.15.1
 pytest==8.4.2
 pytest-dotenv==0.5.2
 python-dateutil==2.9.0.post0
