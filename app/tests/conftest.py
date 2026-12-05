@@ -30,6 +30,7 @@ TEST_ENVIRONMENT = {
     "GATEKEEPER_USERNAME": "test",
     "GATEKEEPER_PASSWORD": "test",
     "USING_FRONTEND": "False",
+    "CORS_ORIGINS": '["http://localhost"]',
 }
 
 for key, value in TEST_ENVIRONMENT.items():

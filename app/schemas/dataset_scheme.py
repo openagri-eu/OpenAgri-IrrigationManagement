@@ -151,6 +151,10 @@ class DatasetAnalysis(BaseModel):
     field_capacity: float
     wilting_point: float
     stress_level: float
+    # Whether field capacity was measured from the readings, and whether the chosen soil type set the
+    # wilting point and stress level (see utils.soil_analysis.root_zone_thresholds).
+    field_capacity_measured: bool = False
+    soil_type_used: bool = False
     number_of_saturation_days: int
     saturation_dates: List[datetime]
     no_of_stress_days: int
@@ -173,6 +177,10 @@ class IrrigationDatapoints(BaseModel):
     field_capacity: float
     wilting_point: float
     stress_level: float
+    # Whether field capacity was measured from the readings, and whether the chosen soil type set the
+    # wilting point and stress level (see utils.soil_analysis.root_zone_thresholds).
+    field_capacity_measured: bool = False
+    soil_type_used: bool = False
 
 
 # Trimmed before its length is checked, so a name of only spaces is refused as empty.

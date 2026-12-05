@@ -56,7 +56,8 @@ In this new `.env` file you should change the configurations of the service to m
 
 | Variable | Default | Description |
 |---|---|---|
-| `STRESS_THRESHOLD_FRACTION` | `0.5` | Fraction of field capacity below which soil moisture is flagged as a stress condition. Auto-tuned per dataset using the 5th percentile of historical moisture. |
+| `STRESS_THRESHOLD_FRACTION` | `0.5` | Without a soil type: fraction of field capacity below which soil moisture is flagged as a stress condition. Auto-tuned per dataset using the 5th percentile of historical moisture. |
+| `SOIL_TYPE_DEPLETION_FRACTION` | `0.5` | With a soil type: the share of the water between field capacity and wilting point that plants use before stress sets in (FAO-56's depletion fraction *p*; 0.5 is commonly used for many crops). The stress level is field capacity − *p* × (field capacity − wilting point). |
 
 #### Soil Moisture Response Detection Settings
 
@@ -113,6 +114,8 @@ For a more detailed view of the APIs, checkout [API.md](API.md).
 - **Manage Your Data**: Use `GET /api/v1/dataset/` to fetch all datasets. To fetch full dataset use `GET /api/v1/dataset/{dataset_id}`, and for removing it use `DELETE /api/v1/dataset/{dataset_id}`.
 
 - **Generate Analysis**: Call `GET /api/v1/dataset/{dataset_id}/analysis` to get detailed soil moisture analysis from your uploaded dataset.
+
+  Add `?soil={soil_type_id}` (an id from `GET /api/v1/dataset/soil-types/`) to base the thresholds on that soil type. Field capacity is still measured from the readings whenever they hold a large enough rain event, so the thresholds stay on the sensors' own scale; the wilting point keeps the soil type's ratio to field capacity, and the stress level follows `SOIL_TYPE_DEPLETION_FRACTION`. Without a measurable field capacity, the soil type's values are used as they are. The response's `field_capacity_measured` and `soil_type_used` say which happened. The built-in soil types hold field capacity and wilting point as shares of the soil volume; the texture classes use the averages of Rawls, Brakensiek and Saxton (1982).
 
 [Here](scripts/soil_analysis.md) you can find more documentation about soil analysis as well as working examples under `scripts/` directory.
 
