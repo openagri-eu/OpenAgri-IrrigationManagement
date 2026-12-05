@@ -88,8 +88,12 @@ def _resolve_kc_value(access_token: str, crop: Optional[uuid.UUID], stage: Optio
     try:
         farm_crop = fetch_farm_crop_by_id(access_token=access_token, crop_id=str(crop))
     except FarmCalendarUnavailable:
-        # FarmCalendar can't be reached - fall back to plain ETo instead of failing the request
-        return None
+        # Without the crop's Kc this can't be the crop's water use; plain ETo under that label would mislead.
+        raise HTTPException(
+            status_code=503,
+            detail="Farm Calendar can't be reached, so the crop's coefficient (Kc) is unknown. "
+                   "Try again in a moment, or choose no crop to see ETo."
+        )
 
     if farm_crop is None:
         raise HTTPException(404, f"No crop found in FarmCalendar with id {crop}")

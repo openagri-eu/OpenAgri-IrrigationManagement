@@ -200,3 +200,34 @@ def test_farm_calendar_out_of_reach_is_a_502(monkeypatch):
     error = refused(fetch_parcel_with_reply, monkeypatch, raises=requests.ConnectionError("refused"))
 
     assert error.status_code == 502
+
+
+# --- the crop's coefficient (Kc) ----------------------------------------------------------------------
+
+CROP_ID = "0b1d6c2e-5a4f-4c1e-9a43-0d6f2f0c9a11"
+
+
+def test_crop_kc_is_read_from_farm_calendar(monkeypatch):
+    monkeypatch.setattr(eto_endpoints.deps, "is_using_gatekeeper", lambda: None)
+    monkeypatch.setattr(eto_endpoints, "fetch_farm_crop_by_id", MagicMock(return_value={"kc_mid": "1.15"}))
+
+    assert eto_endpoints._resolve_kc_value("token", CROP_ID, eto_endpoints.KcStage.kc_mid) == pytest.approx(1.15)
+
+
+def test_farm_calendar_out_of_reach_is_a_503_not_plain_eto(monkeypatch):
+    # Plain ETo labelled as the crop's water use would mislead; say what's wrong instead.
+    monkeypatch.setattr(eto_endpoints.deps, "is_using_gatekeeper", lambda: None)
+    monkeypatch.setattr(eto_endpoints, "fetch_farm_crop_by_id", MagicMock(side_effect=fcutils.FarmCalendarUnavailable()))
+
+    error = refused(eto_endpoints._resolve_kc_value, "token", CROP_ID, eto_endpoints.KcStage.kc_mid)
+
+    assert error.status_code == 503
+    assert "Farm Calendar can't be reached" in error.detail and "choose no crop" in error.detail
+
+
+def test_no_crop_chosen_needs_no_farm_calendar(monkeypatch):
+    lookup = MagicMock()
+    monkeypatch.setattr(eto_endpoints, "fetch_farm_crop_by_id", lookup)
+
+    assert eto_endpoints._resolve_kc_value("token", None, None) is None
+    lookup.assert_not_called()
