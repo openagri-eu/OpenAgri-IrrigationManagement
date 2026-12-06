@@ -128,7 +128,7 @@ python -m pytest app/tests
 
 # A List of APIs
 
-A full list of APIs can be viewed [here](https://editor-next.swagger.io/?url=https://gist.githubusercontent.com/vlf-stefan-drobic/c740120c05eab877212fceb945bb3b08/raw/0b99438e4cb46ec55e91c90d7610d73bb98e6b2c/gistfile1.txt).
+A running service shows the full, current list of APIs at `/docs` (Swagger UI; the specification is at `/api/v1/openapi.json`).
 
 For a more detailed view of the APIs, checkout [API.md](API.md). A running service also lists its own APIs at `/docs` (OpenAPI schema at `/api/v1/openapi.json`).
 
