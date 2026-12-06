@@ -26,7 +26,9 @@ class CrudDataset(CRUDBase[DM, DS, dict]):
 
 
     def get_datasets(self, db: Session, dataset_id: int):
-        return db.query(DM).filter(DM.dataset_id == dataset_id).all()
+        # In time order; readings with the same time in upload order, so the analysis can keep the
+        # one uploaded last.
+        return db.query(DM).filter(DM.dataset_id == dataset_id).order_by(DM.date, DM.id).all()
 
     def get_all_datasets(self, db: Session):
         return db.query(DM.dataset_id.distinct().label("dataset_id"))

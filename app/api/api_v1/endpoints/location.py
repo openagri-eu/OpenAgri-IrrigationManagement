@@ -1,12 +1,13 @@
 import requests
 from fastapi import APIRouter, Depends, HTTPException
 from requests import RequestException
-from shapely import wkt, errors
+from shapely import errors
 from sqlalchemy.orm import Session
 
 from api.deps import get_jwt, get_db
 from schemas import Message, LocationCreate, NewLocationWKT, LocationsDB, LocationDB
 from crud import location
+from utils import wkt_centroid_lat_lon
 
 router = APIRouter()
 
@@ -18,26 +19,31 @@ def add_location_wkt(
     """
     Add a new location based on parcel information (wkt format)
 
-    An example of a parcel represented with wkt:
-    POLYGON ((40.2 21.2, 40.3 21.3, 40.5 25.2, 36.1 23.1, 40.2 21.2))
+    Each point is longitude then latitude, as in standard WKT. An example of a parcel represented with wkt:
+    POLYGON ((21.2 40.2, 21.3 40.3, 25.2 40.5, 23.1 36.1, 21.2 40.2))
     """
 
     try:
-        base_geometry = wkt.loads(location_information.coordinates)
-    except errors.ShapelyError as se:
+        c_latitude, c_longitude = wkt_centroid_lat_lon(location_information.coordinates)
+    except (errors.ShapelyError, ValueError) as se:
         raise HTTPException(
             status_code=400,
             detail="Error during WKT parsing, please check format, floats,"
                    " that it encompasses a closed structure. Specific exception information: [{}]".format(se)
         )
 
-    c_latitude = base_geometry.centroid.x
-    c_longitude = base_geometry.centroid.y
+    if not (-90 <= c_latitude <= 90 and -180 <= c_longitude <= 180):
+        raise HTTPException(
+            status_code=400,
+            detail="Error, the parcel's centre is at latitude {:.6f}, longitude {:.6f}, which is impossible."
+                   " Each WKT point is longitude first, then latitude.".format(c_latitude, c_longitude)
+        )
 
-    # Check whether opentopo returns an elevation
+    # Check whether opentopo returns an elevation (opentopodata takes "latitude,longitude")
     try:
         response_otd = requests.get(
-            url="https://api.opentopodata.org/v1/{}?locations={},{}".format("eudem25m", c_latitude, c_longitude)
+            url="https://api.opentopodata.org/v1/{}?locations={},{}".format("eudem25m", c_latitude, c_longitude),
+            timeout=30
         )
     except RequestException:
         raise HTTPException(
@@ -75,7 +81,7 @@ def add_location_wkt(
         raise HTTPException(
             status_code=400,
             detail="Error, wkt coordinates do not point to a European location, only European continental parcels "
-                   "are supported currently."
+                   "are supported currently. Check that each point is longitude first, then latitude."
         )
 
     location.create(db=db, obj_in=LocationCreate(latitude=float(c_latitude), longitude=float(c_longitude)))

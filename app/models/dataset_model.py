@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, Integer, Float, Date, String
+from sqlalchemy import Column, Integer, Float, DateTime, String
 from sqlalchemy.dialects.postgresql import UUID
 
 from db.base_class import Base
@@ -11,7 +11,8 @@ class Dataset(Base):
 
     id = Column(Integer, primary_key=True)
     dataset_id = Column(String)
-    date = Column(Date)
+    # Date and time of the reading (UTC when it was sent with an offset); see the dataset schema.
+    date = Column(DateTime)
     soil_moisture_10 = Column(Float)
     soil_moisture_20 = Column(Float)
     soil_moisture_30 = Column(Float)

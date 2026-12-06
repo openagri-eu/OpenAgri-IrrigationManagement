@@ -15,6 +15,59 @@ from utils import jsonld_eto_response, fetch_parcel_by_id, fetch_parcel_lat_lon,
 
 router = APIRouter()
 
+# Longest period (in days, both ends included) weather is looked up for in one request: a leap year.
+MAX_PERIOD_DAYS = 366
+
+
+def _latest_date_anywhere() -> datetime.date:
+    """
+    Today's date in the time zone furthest ahead (UTC+14). Used as "today" so that no caller's own
+    today is refused as a future date, whatever their time zone.
+    """
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date()
+
+
+def _check_date_order(from_date: datetime.date, to_date: datetime.date) -> None:
+    if from_date > to_date:
+        raise HTTPException(
+            status_code=400,
+            detail="from_date ({}) can't be later than to_date ({}).".format(from_date, to_date)
+        )
+
+
+def _check_weather_period(from_date: datetime.date, to_date: datetime.date) -> None:
+    """A period weather can be looked up for: in order, not in the future, at most MAX_PERIOD_DAYS long."""
+    _check_date_order(from_date, to_date)
+
+    if to_date > _latest_date_anywhere():
+        raise HTTPException(
+            status_code=400,
+            detail="to_date ({}) is in the future; weather is only available up to today.".format(to_date)
+        )
+
+    days = (to_date - from_date).days + 1
+    if days > MAX_PERIOD_DAYS:
+        raise HTTPException(
+            status_code=400,
+            detail="The period from {} to {} is {} days long; it can be at most {} days.".format(
+                from_date, to_date, days, MAX_PERIOD_DAYS)
+        )
+
+
+def _calculations_from_weather(weather_data: dict) -> List[Calculation]:
+    """ETo per day from a weather service reply (see fetch_weather_data)."""
+    try:
+        return [
+            Calculation(date=wd["date"], value=wd["values"].get("et0_fao_evapotranspiration"))
+            for wd in weather_data["data"]
+        ]
+    except (KeyError, TypeError, AttributeError, ValueError):
+        # ValueError includes pydantic's ValidationError (e.g. a date or value that isn't one)
+        raise HTTPException(
+            status_code=502,
+            detail="The weather service sent ETo figures that couldn't be read."
+        )
+
 
 def _apply_kc(calculations: List[Calculation], kc_value: Optional[float]) -> None:
     if kc_value is None:
@@ -63,11 +116,7 @@ def get_calculations(
     Returns ETo calculations for the requested days
     """
 
-    if from_date > to_date:
-        raise HTTPException(
-            status_code=400,
-            detail="Error, from date can't be later than to date"
-        )
+    _check_date_order(from_date, to_date)
 
     location_db = crud.location.get(db=db, id=location_id)
 
@@ -110,13 +159,10 @@ def calculate_eto_via_gk(
 ):
     """
     Returns requested ETo calculations based on FC farm parcel and date interval
+    (at most 366 days, up to today)
     """
 
-    if from_date > to_date:
-        raise HTTPException(
-            status_code=400,
-            detail="from_date must be later than to_date, from_date: {} | to_date: {}".format(from_date, to_date)
-        )
+    _check_weather_period(from_date, to_date)
 
     parcel_fc = fetch_parcel_by_id(access_token=access_token, parcel_id=parcel_id)
 
@@ -133,22 +179,9 @@ def calculate_eto_via_gk(
         variables=["et0_fao_evapotranspiration"]
     )
 
-    if not weather_data:
-        raise HTTPException(
-            status_code=400,
-            detail="Error during weather data fetch, none found"
-        )
-
     kc_value = _resolve_kc_value(access_token=access_token, crop=crop, stage=stage)
 
-    response_json = EToResponse(
-        calculations=[
-            Calculation(
-                date=wd["date"],
-                value=wd["values"]["et0_fao_evapotranspiration"]
-            ) for wd in weather_data["data"]
-        ]
-    )
+    response_json = EToResponse(calculations=_calculations_from_weather(weather_data))
 
     _apply_kc(response_json.calculations, kc_value)
 
@@ -172,15 +205,10 @@ def calculate_eto_by_coordinates(
         formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
     """
-    Returns ETo calculations for specific coordinates on demand.
+    Returns ETo calculations for specific coordinates on demand (at most 366 days, up to today).
     """
 
-    if from_date > to_date:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Error: from_date ({from_date}) cannot be later than to_date ({to_date})"
-        )
-
+    _check_weather_period(from_date, to_date)
 
     weather_data = fetch_weather_data(
         latitude=latitude,
@@ -191,18 +219,9 @@ def calculate_eto_by_coordinates(
         variables=["et0_fao_evapotranspiration"]
     )
 
-    if not weather_data or "data" not in weather_data:
-        raise HTTPException(
-            status_code=404,
-            detail="No weather data found for these coordinates/dates."
-        )
-
     kc_value = _resolve_kc_value(access_token=access_token, crop=crop, stage=stage)
 
-    calculations = [
-        Calculation(date=wd["date"], value=wd["values"].get("et0_fao_evapotranspiration"))
-        for wd in weather_data["data"]
-    ]
+    calculations = _calculations_from_weather(weather_data)
     _apply_kc(calculations, kc_value)
 
     response_obj = EToResponse(calculations=calculations)
@@ -226,11 +245,7 @@ def fetch_and_store_eto(
     stage: Optional[KcStage] = None,
     formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
-    if from_date > to_date:
-        raise HTTPException(
-            status_code=400,
-            detail=f"from_date must be later than to_date, from_date: {from_date} | to_date: {to_date}"
-        )
+    _check_weather_period(from_date, to_date)
 
     kc_value = _resolve_kc_value(access_token=access_token, crop=crop, stage=stage)
 
