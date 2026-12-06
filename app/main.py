@@ -1,9 +1,12 @@
+import logging
+import time
 from contextlib import asynccontextmanager
 
 from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
 
 from api.api_v1.api import api_router
 
@@ -12,9 +15,11 @@ from init.init_gatekeeper import register_apis_to_gatekeeper
 from init.init_soil_values import insert_soil_values_into_db
 
 from jobs.background_tasks import get_weather_data
+from logging_config import configure_logging
 
 @asynccontextmanager
 async def lifespan(fa: FastAPI):
+    configure_logging()
     insert_soil_values_into_db()
     scheduler.add_job(get_weather_data, 'cron', day_of_week='*', hour=22, minute=0, second=0)
     scheduler.start()
@@ -45,3 +50,15 @@ if settings.CORS_ORIGINS:
     )
 
 app.include_router(api_router, prefix="/api/v1")
+
+logger = logging.getLogger(__name__)
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """One log line per request: method, path (without the query string), status and duration."""
+    start_time = time.time()
+    response = await call_next(request)
+    duration = time.time() - start_time
+    logger.info(f"{request.method} {request.url.path} - {response.status_code} - {duration:.4f}s")
+    return response
