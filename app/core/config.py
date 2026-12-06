@@ -30,32 +30,28 @@ SOIL_WILTING_POINTS = {
 }
 
 class Settings(BaseSettings):
-    CORS_ORIGINS: List[AnyHttpUrl] | List[str] = None
+    CORS_ORIGINS: List[AnyHttpUrl] | List[str] = ["*"]
 
     PROJECT_ROOT: str = path.dirname(path.dirname(path.realpath(__file__)))
 
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
-    POSTGRES_DB: str
-    POSTGRES_HOST: str
-    POSTGRES_PORT: int
+    POSTGRES_DB: str = "irrigation"
+    POSTGRES_HOST: str = "irrigation_db"
+    POSTGRES_PORT: int = 5432
 
     SQLALCHEMY_DATABASE_URI: Optional[str] = None
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
-    def assemble_db_connection(cls, v: Optional[str], values) -> Any:
+    def assemble_db_connection(cls, v: Optional[str], info) -> Any:
         if isinstance(v, str):
             return v
-
-        url = "postgresql://{}:{}@{}:{}/{}".format(
-            environ.get("POSTGRES_USER"),
-            environ.get("POSTGRES_PASSWORD"),
-            environ.get("POSTGRES_HOST"),
-            environ.get("POSTGRES_PORT"),
-            environ.get("POSTGRES_DB")
+        # Built from the settings above (defaults included), which are validated before this field.
+        d = info.data
+        return "postgresql://{}:{}@{}:{}/{}".format(
+            d.get("POSTGRES_USER"), d.get("POSTGRES_PASSWORD"), d.get("POSTGRES_HOST"),
+            d.get("POSTGRES_PORT"), d.get("POSTGRES_DB"),
         )
-
-        return url
 
     PASSWORD_SCHEMA_OBJ: PasswordValidator = PasswordValidator()
     PASSWORD_SCHEMA_OBJ \
@@ -66,8 +62,9 @@ class Settings(BaseSettings):
         .has().digits() \
         .has().no().spaces() \
 
-    ACCESS_TOKEN_EXPIRATION_TIME: int
-    REFRESH_TOKEN_EXPIRATION_TIME: int
+    # Token lifetimes in minutes: 4 hours and 30 days.
+    ACCESS_TOKEN_EXPIRATION_TIME: int = 240
+    REFRESH_TOKEN_EXPIRATION_TIME: int = 43200
     JWT_KEY: str
 
     # Thresholds:
@@ -95,18 +92,15 @@ class Settings(BaseSettings):
         60: 0.15,
     }
 
-    SERVICE_PORT: int
-    JWT_ALGORITHM: str
+    SERVICE_PORT: int = 8005
+    JWT_ALGORITHM: str = "HS256"
 
     # Gatekeeper info
-    USING_GATEKEEPER: bool
-    GATEKEEPER_BASE_URL: Optional[str] = None
-    GATEKEEPER_USERNAME: str
-    GATEKEEPER_PASSWORD: str
-    SERVICE_NAME: str
-
-    # Frontend
-    USING_FRONTEND: bool
+    USING_GATEKEEPER: bool = True
+    GATEKEEPER_BASE_URL: Optional[str] = "http://gatekeeper:8001/"
+    GATEKEEPER_USERNAME: Optional[str] = None
+    GATEKEEPER_PASSWORD: Optional[str] = None
+    SERVICE_NAME: str = "irrigation"
 
 
 settings = Settings()

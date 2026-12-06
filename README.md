@@ -14,7 +14,6 @@ High-level next steps for the Irrigation Service:
 - [ ] Database models for time-series soil moisture analysis engine
 - [ ] Predictive models
 
-
 # Prerequisites
 
 <ul>
@@ -50,13 +49,13 @@ These have no default in the code and must be set (`GATEKEEPER_BASE_URL` and `CO
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` | `POSTGRES_PORT=5432` | PostgreSQL connection. With `compose.yaml` they also set up the `postgres:16.3` container, whose hostname is `POSTGRES_HOST`. |
 | `JWT_KEY`, `JWT_ALGORITHM` | `JWT_ALGORITHM=HS256` | Key and algorithm for the service's own tokens (used when `USING_GATEKEEPER` is `False`). |
-| `ACCESS_TOKEN_EXPIRATION_TIME`, `REFRESH_TOKEN_EXPIRATION_TIME` | `60`, `800` | Lifetime of those tokens, in minutes. |
+| `ACCESS_TOKEN_EXPIRATION_TIME`, `REFRESH_TOKEN_EXPIRATION_TIME` | `240`, `43200` | Lifetime of those tokens, in minutes. |
 | `SERVICE_PORT` | `8005` | Port the service listens on; `compose.yaml` publishes the same port on the host. |
-| `CORS_ORIGINS` | `["*"]` | Origins allowed to call the API from a browser. Left out, no CORS headers are sent. |
-| `USING_GATEKEEPER` | `False` | `True` when running behind OpenAgri GateKeeper: tokens are checked by GateKeeper and the service registers its APIs there at startup. A crop's Kc (`crop` and `stage`) can only be used with `True`. |
-| `GATEKEEPER_BASE_URL`, `GATEKEEPER_USERNAME`, `GATEKEEPER_PASSWORD` | | GateKeeper's address and the account used to register the APIs. Farm Calendar (parcels, crops) and the weather service are reached through GateKeeper's proxy at this address. |
+| `CORS_ORIGINS` | `["*"]` | JSON list of the origins allowed to call the API from a browser. |
+| `USING_GATEKEEPER` | `True` | `True` when running behind OpenAgri GateKeeper: tokens are checked by GateKeeper and the service registers its APIs there at startup. A crop's Kc (`crop` and `stage`) can only be used with `True`. |
+| `GATEKEEPER_BASE_URL`, `GATEKEEPER_USERNAME`, `GATEKEEPER_PASSWORD` | `http://gatekeeper:8001/`, none, none | GateKeeper's address and the account used to register the APIs. Farm Calendar (parcels, crops) and the weather service are reached through GateKeeper's proxy at this address. |
 | `SERVICE_NAME` | `irrigation` | Name registered in GateKeeper, which reaches the service at `http://SERVICE_NAME:SERVICE_PORT/`. |
-| `USING_FRONTEND` | `False` | Required, but not used by the code at present. |
+ |
 | `TAG`, `DOCKER_REGISTRY`, `SOURCE_REPO` | `latest`, `openagri-eu` | Used by `compose.yaml` only: the image is `ghcr.io/${DOCKER_REGISTRY}/openagri-irrigationmanagement:${TAG}`. |
 
 #### Rain & Irrigation Settings
