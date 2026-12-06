@@ -5,14 +5,17 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api import deps
 from models import User, Dataset, SoilTypeValues
 from schemas import Dataset as DatasetScheme
+from schemas import DatasetUpload
 from schemas import WeightScheme
 from schemas import Message
 from schemas import IrrigationDatapoints, SoilTypeCreate, SoilTypeUpdate, SoilTypeValuesScheme
+from schemas import wilting_point_problem
 from crud import dataset as crud_dataset
 from api.deps import get_jwt
 
@@ -76,16 +79,44 @@ def get_all_datasets_ids(
 
 @router.post("/", dependencies=[Depends(deps.get_jwt)], response_model=Message)
 def upload_dataset(
-        dataset: list[DatasetScheme],
+        dataset: list[DatasetUpload],
+        append: bool = False,
         db: Session = Depends(deps.get_db)
 ):
-    try:
-        for data in dataset:
-            crud_dataset.add_dataset(db, data) # Can be faster!
-    except:
-        raise HTTPException(status_code=400, detail="Could not upload dataset")
+    """
+    Uploads soil moisture readings; each one names its dataset in dataset_id.
 
-    return Message(message="Successfully uploaded")
+    - Dataset names: 1 to 64 letters, digits, spaces, "_" or "-" (trimmed); not "weights",
+      "soil-types" or "soil-moisture".
+    - Every value is required: soil moisture and humidity 0-100 %, rain 0 or more, temperature
+      -90 to 70 °C.
+    - A dataset that already exists gets 409 and nothing is saved, so a name that is taken, or a
+      retry of an upload that did arrive, can't mix readings into it. Send append=true to add
+      the readings to the existing dataset on purpose.
+    - All readings are saved in one transaction: all of them or none.
+    """
+    if not dataset:
+        raise HTTPException(status_code=422, detail="The upload has no readings.")
+
+    if not append:
+        taken = crud_dataset.existing_dataset_ids(db, {reading.dataset_id for reading in dataset})
+        if taken:
+            names = ", ".join("'{}'".format(name) for name in taken)
+            raise HTTPException(
+                status_code=409,
+                detail="A dataset called {} already exists, so nothing was saved. Choose another name, or add"
+                       " the readings to the existing dataset on purpose (append=true).".format(names)
+            )
+
+    try:
+        saved = crud_dataset.add_datasets(db, dataset)
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="A database error occurred; nothing was saved. Please try again."
+        )
+
+    return Message(message="Successfully uploaded {} readings".format(saved))
 
 
 @router.get("/soil-types/", response_model=List[SoilTypeValuesScheme], dependencies=[Depends(deps.get_jwt)])
@@ -157,6 +188,16 @@ def update_soil_type(
         raise HTTPException(status_code=404, detail=f"Soil type with id '{soil_type_id}' not found")
 
     update_data = soil_type_in.model_dump(exclude_unset=True)
+
+    # The wilting point must stay below the field capacity, compared with the stored value of
+    # whichever isn't sent. Values saved before this check that break it don't block other edits
+    # (e.g. a rename) as long as both are kept, as in the dashboard.
+    field_capacity = update_data.get("field_capacity", query_row.field_capacity)
+    wilting_point = update_data.get("wilting_point", query_row.wilting_point)
+    if (field_capacity, wilting_point) != (query_row.field_capacity, query_row.wilting_point):
+        problem = wilting_point_problem(field_capacity, wilting_point)
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
 
     new_soil_type = update_data.pop("soil_type", None)
     if new_soil_type is not None and new_soil_type != query_row.soil_type:
