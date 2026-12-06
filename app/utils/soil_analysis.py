@@ -302,6 +302,50 @@ def suggest_stress_threshold_fraction(df: pd.DataFrame,
     return round(suggested_fraction + 0.02, 2)
 
 
+def usable_soil_type(field_capacity: Optional[float], wilting_point: Optional[float]) -> bool:
+    """A soil type's values can be used when both are given and the wilting point is below the field capacity."""
+    return (field_capacity is not None and wilting_point is not None
+            and 0 < wilting_point < field_capacity)
+
+
+def root_zone_thresholds(df: pd.DataFrame,
+                         measured_fc: Optional[float],
+                         field_capacity: Optional[float] = None,
+                         wilting_point: Optional[float] = None) -> Tuple[float, float, float, float, bool]:
+    """
+    The root zone's field capacity, wilting point and stress level (shares of the soil volume), the stress
+    level as a share of field capacity, and whether the soil type was used.
+
+    Field capacity is the one measured from the readings (the moisture after rain has drained) whenever
+    they allow it: sensors are not always calibrated to the true water content, and a measured value keeps
+    all three thresholds on the sensor's own scale. Without one, the soil type's field capacity is used.
+
+    With a soil type, the wilting point keeps the soil type's ratio to field capacity, and the stress level
+    lies where plants have used SOIL_TYPE_DEPLETION_FRACTION of the water between the two (FAO-56: readily
+    available water = p x total available water). Without a usable soil type, both are estimated from the
+    driest readings.
+    """
+    soil_used = usable_soil_type(field_capacity, wilting_point)
+    if measured_fc is not None:
+        weighted_fc = measured_fc
+    elif soil_used:
+        weighted_fc = cast(float, field_capacity)
+    else:
+        return 0.0, 0.0, 0.0, settings.STRESS_THRESHOLD_FRACTION, False
+
+    if weighted_fc <= 0:
+        return 0.0, 0.0, 0.0, settings.STRESS_THRESHOLD_FRACTION, False
+
+    if soil_used:
+        wp_fraction = cast(float, wilting_point) / cast(float, field_capacity)
+        stress_fraction = 1 - settings.SOIL_TYPE_DEPLETION_FRACTION * (1 - wp_fraction)
+    else:
+        wp_fraction = suggest_wilting_point_fraction(df, weighted_fc, 0.5)
+        stress_fraction = suggest_stress_threshold_fraction(df, weighted_fc, wp_fraction)
+
+    return weighted_fc, weighted_fc * wp_fraction, weighted_fc * stress_fraction, stress_fraction, soil_used
+
+
 def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
                                     field_capacity: Optional[float] = None,
                                     wilting_point: Optional[float] = None) -> DatasetAnalysis:
@@ -338,28 +382,8 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
 
 
     calculated_fc = calculate_field_capacity(df)
-
-    weighted_fc = 0.0
-    stress_level = 0.0
-    wilting_point_val = 0.0
-    stress_threshold_fraction = settings.STRESS_THRESHOLD_FRACTION
-
-    if calculated_fc is not None:
-        weighted_fc = calculated_fc
-    elif field_capacity is not None:
-        weighted_fc = field_capacity
-
-    if weighted_fc > 0:
-        if wilting_point is not None and wilting_point > 0:
-            baseline_wp_fraction = wilting_point / weighted_fc
-        else:
-            baseline_wp_fraction = 0.5
-
-        wp_fraction = suggest_wilting_point_fraction(df, weighted_fc, baseline_wp_fraction)
-        wilting_point_val = weighted_fc * wp_fraction
-
-        stress_threshold_fraction = suggest_stress_threshold_fraction(df, weighted_fc, wp_fraction)
-        stress_level = weighted_fc * stress_threshold_fraction
+    weighted_fc, wilting_point_val, stress_level, stress_threshold_fraction, soil_type_used = \
+        root_zone_thresholds(df, calculated_fc, field_capacity, wilting_point)
 
     oversaturation_dates = detect_weighted_oversaturation(df, weighted_fc)
     stress_dates = detect_weighted_stress_days(df, weighted_fc, stress_threshold_fraction)
@@ -384,6 +408,8 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
         field_capacity=weighted_fc if weighted_fc is not None else 0.0,
         wilting_point=round(wilting_point_val, 4),
         stress_level=round(stress_level, 4),
+        field_capacity_measured=calculated_fc is not None,
+        soil_type_used=soil_type_used,
         number_of_saturation_days=len(distinct_saturation_dates),
         saturation_dates=distinct_saturation_dates,
         no_of_stress_days=len(distinct_stress_dates),
@@ -425,33 +451,15 @@ def calculate_irrigation_datapoints(dataset: List[DatasetScheme],
     data_points_list = [DataPoints(**record) for record in data_records]
 
     calculated_fc = calculate_field_capacity(df)
-
-    weighted_fc = 0.0
-    stress_level = 0.0
-    wilting_point_val = 0.0
-    stress_threshold_fraction = settings.STRESS_THRESHOLD_FRACTION
-
-    if calculated_fc is not None:
-        weighted_fc = calculated_fc
-    elif field_capacity is not None:
-        weighted_fc = field_capacity
-
-    if weighted_fc > 0:
-        if wilting_point is not None and wilting_point > 0:
-            baseline_wp_fraction = wilting_point / weighted_fc
-        else:
-            baseline_wp_fraction = 0.5
-
-        wp_fraction = suggest_wilting_point_fraction(df, weighted_fc, baseline_wp_fraction)
-        wilting_point_val = weighted_fc * wp_fraction
-
-        stress_threshold_fraction = suggest_stress_threshold_fraction(df, weighted_fc, wp_fraction)
-        stress_level = weighted_fc * stress_threshold_fraction
+    weighted_fc, wilting_point_val, stress_level, stress_threshold_fraction, soil_type_used = \
+        root_zone_thresholds(df, calculated_fc, field_capacity, wilting_point)
 
     return IrrigationDatapoints(
         high_dose_irrigation_days=high_dose_irrigation_events_dates,
         data_points=data_points_list,
         field_capacity=weighted_fc if weighted_fc is not None else 0.0,
         wilting_point=round(wilting_point_val, 4),
-        stress_level=round(stress_level, 4)
+        stress_level=round(stress_level, 4),
+        field_capacity_measured=calculated_fc is not None,
+        soil_type_used=soil_type_used,
     )
