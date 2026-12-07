@@ -1,3 +1,5 @@
+"""Signing in and out: through GateKeeper, or with the service's own accounts when it runs without one."""
+
 from typing import Annotated
 
 import requests
@@ -20,10 +22,7 @@ def login_access_token(
         form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
         db: Annotated[Session, Depends(deps.get_db)]
 ) -> Token:
-    """
-    OAuth2 compatible token login, get an [access token, refresh token] pair for future requests
-    """
-
+    """OAuth2 compatible token login, get an [access token, refresh token] pair for future requests."""
     if not settings.USING_GATEKEEPER:
 
         user_db = user.authenticate(
@@ -93,10 +92,7 @@ def login_access_token(
 def logout(
         refresh_token: Annotated[str, Depends(deps.get_refresh_token)]
 ) -> Message:
-    """
-    Logout
-    """
-
+    """Logout."""
     gatekeeper_logout(refresh_token)
 
     return Message(

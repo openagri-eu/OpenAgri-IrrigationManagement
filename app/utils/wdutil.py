@@ -1,3 +1,5 @@
+"""The weather service, through GateKeeper: weather history for a point."""
+
 import datetime
 
 import requests
@@ -17,6 +19,7 @@ WEATHER_DATA_TIMEOUT_SECONDS = 120
 _NOT_CALLERS_FAULT = {404, 408, 429}
 
 class TimeUnit(Enum):
+    """Whether the weather history is per hour or per day."""
     HOURLY = "hourly"
     DAILY = "daily"
 
@@ -49,8 +52,7 @@ def fetch_weather_data(
         radius_km: int = 10,
         how_often: TimeUnit = TimeUnit.DAILY
 ) -> dict:
-    """
-    Weather history for a point, from the weather service (via GateKeeper).
+    """Weather history for a point, from the weather service (via GateKeeper).
 
     Returns the reply as a dict whose "data" is a list of {"date" or "timestamp": ..., "values": {...}}.
     Never lets a failure through as a 500: a request the weather service refuses (a 4xx about the

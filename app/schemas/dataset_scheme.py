@@ -1,3 +1,5 @@
+"""Schemas of soil moisture readings, their analysis, the depth weights and soil types."""
+
 import math
 import re
 import uuid
@@ -29,11 +31,11 @@ def dataset_name_problem(name: str) -> Optional[str]:
 
 
 def nan_as_text(value):
-    """
-    For mode="before" validators on numbers of models with allow_inf_nan=False. NaN and infinity, which
-    Python's JSON reader accepts, are handed on as text ("nan", "inf"): they are still refused ("Input
-    should be a finite number"), but the 422 answer, which repeats the input, can be written as JSON.
-    As numbers they would make writing it fail, turning the 422 into a 500.
+    """For mode="before" validators on numbers of models with allow_inf_nan=False.
+
+    NaN and infinity, which Python's JSON reader accepts, are handed on as text ("nan", "inf"): they are still refused
+    ("Input should be a finite number"), but the 422 answer, which repeats the input, can be written as JSON. As numbers
+    they would make writing it fail, turning the 422 into a 500.
     """
     if isinstance(value, float) and not math.isfinite(value):
         return str(value)
@@ -41,9 +43,10 @@ def nan_as_text(value):
 
 
 def wilting_point_problem(field_capacity: float, wilting_point: float) -> Optional[str]:
-    """
+    """Why the wilting point can't be used with this field capacity, or None when it can.
+
     The wilting point is the water left when plants can no longer draw any, so it must be lower than
-    the field capacity. None when it is.
+    the field capacity.
     """
     if wilting_point >= field_capacity:
         return "The wilting point ({}) must be lower than the field capacity ({}).".format(
@@ -52,6 +55,7 @@ def wilting_point_problem(field_capacity: float, wilting_point: float) -> Option
 
 
 class WeightScheme(BaseModel):
+    """The weight of each depth (10 to 60 cm) in the soil moisture analysis; together they make 1."""
     val_10: float = Field(..., alias='10')
     val_20: float = Field(..., alias='20')
     val_30: float = Field(..., alias='30')
@@ -61,10 +65,7 @@ class WeightScheme(BaseModel):
 
     @model_validator(mode='after')
     def check_sum_is_one(self) -> "WeightScheme":
-        """
-        After the individual fields are validated, this function checks if their sum is approximately 1.0.
-        """
-
+        """After the individual fields are validated, this function checks if their sum is approximately 1.0."""
         all_values = self.__dict__.values()
         total = sum(all_values)
 
@@ -75,6 +76,7 @@ class WeightScheme(BaseModel):
 
 
 class Dataset(BaseModel):
+    """One soil moisture reading: moisture at six depths (%), rain (mm), temperature (°C) and humidity (%)."""
     model_config = ConfigDict(from_attributes=True)
 
     dataset_id: str
@@ -92,10 +94,10 @@ class Dataset(BaseModel):
     @field_validator("date")
     @classmethod
     def time_without_offset(cls, value: datetime) -> datetime:
-        """
-        Readings are stored with their date and time, without a time zone. A time sent without an offset
-        (e.g. "2024-09-20 03:00:00") is kept as it is; one with an offset ("...Z", "...+02:00") is
-        converted to UTC first, so the database never has to guess what the offset meant.
+        """Readings are stored with their date and time, without a time zone.
+
+        A time sent without an offset (e.g. "2024-09-20 03:00:00") is kept as it is; one with an offset ("...Z",
+        "...+02:00") is converted to UTC first, so the database never has to guess what the offset meant.
         """
         if value.tzinfo is not None:
             value = value.astimezone(timezone.utc).replace(tzinfo=None)
@@ -107,11 +109,11 @@ SoilMoisturePercent = Annotated[float, Field(ge=0, le=100)]
 
 
 class DatasetUpload(Dataset):
-    """
-    One uploaded reading. Unlike `Dataset`, which also reads the readings stored before these checks,
-    every value is required and must be possible: soil moisture and humidity 0-100 %, rain 0 or more,
-    temperature -90 to 70 °C, and no NaN or infinity. The dataset name is trimmed and checked by
-    dataset_name_problem().
+    """One uploaded reading.
+
+    Unlike `Dataset`, which also reads the readings stored before these checks, every value is required and must be
+    possible: soil moisture and humidity 0-100 %, rain 0 or more, temperature -90 to 70 °C, and no NaN or infinity. The
+    dataset name is trimmed and checked by dataset_name_problem().
     """
     model_config = ConfigDict(allow_inf_nan=False)
 
@@ -133,6 +135,7 @@ class DatasetUpload(Dataset):
     @field_validator("dataset_id")
     @classmethod
     def check_dataset_name(cls, value: str) -> str:
+        """Refuses a dataset name that isn't 1 to 64 letters, digits, spaces, '_' or '-', or is reserved."""
         value = value.strip()
         problem = dataset_name_problem(value)
         if problem:
@@ -141,6 +144,7 @@ class DatasetUpload(Dataset):
 
 
 class DatasetAnalysis(BaseModel):
+    """The analysis of a dataset: events, field capacity, wilting point, stress level and the days too wet or dry."""
     dataset_id: str
     time_period: List[datetime]
     irrigation_events_detected: int
@@ -163,6 +167,7 @@ class DatasetAnalysis(BaseModel):
 
 
 class DataPoints(BaseModel):
+    """A reading's soil moisture at each depth, for the irrigation chart."""
     date: datetime
     soil_moisture_10: Optional[float] = 0.0
     soil_moisture_20: Optional[float] = 0.0
@@ -173,6 +178,7 @@ class DataPoints(BaseModel):
 
 
 class IrrigationDatapoints(BaseModel):
+    """The irrigation chart: the readings, the high-dose irrigation days and the soil's limits."""
     high_dose_irrigation_days: List[datetime]
     data_points: List[DataPoints]
     field_capacity: float
@@ -191,6 +197,7 @@ SoilWaterShare = Annotated[float, Field(gt=0, lt=1)]
 
 
 class SoilTypeCreate(BaseModel):
+    """A new soil type: a name, and a wilting point below its field capacity."""
     model_config = ConfigDict(allow_inf_nan=False)
 
     soil_type: SoilTypeName
@@ -202,10 +209,12 @@ class SoilTypeCreate(BaseModel):
     @field_validator("soil_type")
     @classmethod
     def normalize_soil_type(cls, v: str) -> str:
+        """The name in lower case, with spaces as underscores."""
         return v.lower().replace(" ", "_")
 
     @model_validator(mode="after")
     def wilting_point_below_field_capacity(self) -> "SoilTypeCreate":
+        """Refuses a wilting point that isn't below the field capacity."""
         problem = wilting_point_problem(self.field_capacity, self.wilting_point)
         if problem:
             raise ValueError(problem)
@@ -213,9 +222,10 @@ class SoilTypeCreate(BaseModel):
 
 
 class SoilTypeUpdate(BaseModel):
-    """
-    Only the fields sent are changed. The wilting point is compared with the field capacity by the
-    endpoint, against the stored value of whichever of the two isn't sent.
+    """Only the fields sent are changed.
+
+    The wilting point is compared with the field capacity by the endpoint, against the stored value of whichever of the
+    two isn't sent.
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -228,6 +238,7 @@ class SoilTypeUpdate(BaseModel):
     @field_validator("soil_type", "field_capacity", "wilting_point")
     @classmethod
     def not_null(cls, value):
+        """Refuses null for a field: a field left out is kept, but none can be emptied."""
         # Leaving a field out keeps it; null would empty a column that must have a value.
         if value is None:
             raise ValueError("can be left out but not set to null")
@@ -236,16 +247,19 @@ class SoilTypeUpdate(BaseModel):
     @field_validator("soil_type")
     @classmethod
     def normalize_soil_type(cls, v: Optional[str]) -> Optional[str]:
+        """The name in lower case, with spaces as underscores."""
         return v.lower().replace(" ", "_") if v is not None else v
 
     @model_validator(mode="after")
     def check_at_least_one_field(self) -> "SoilTypeUpdate":
+        """Refuses a change that changes nothing."""
         if self.soil_type is None and self.field_capacity is None and self.wilting_point is None:
             raise ValueError("At least one field must be provided to update")
         return self
 
 
 class SoilTypeValuesScheme(BaseModel):
+    """A soil type as stored, with its id."""
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

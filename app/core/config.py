@@ -1,3 +1,5 @@
+"""The service's settings, read from the environment, and the built-in soil types."""
+
 from typing import Optional, Any, List
 
 from password_validator import PasswordValidator
@@ -33,6 +35,7 @@ SOIL_WILTING_POINTS = {
 }
 
 class Settings(BaseSettings):
+    """Every setting of the service; each can be set by an environment variable of the same name."""
     CORS_ORIGINS: List[AnyHttpUrl] | List[str] = ["*"]
 
     PROJECT_ROOT: str = path.dirname(path.dirname(path.realpath(__file__)))
@@ -48,6 +51,7 @@ class Settings(BaseSettings):
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
     @classmethod
     def assemble_db_connection(cls, v: Optional[str], info) -> Any:
+        """The database URL: the one given, else one built from the POSTGRES_* settings."""
         if isinstance(v, str):
             return v
         # Built from the settings above (defaults included), which are validated before this field.

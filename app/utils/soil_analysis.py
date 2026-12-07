@@ -1,3 +1,5 @@
+"""The soil moisture analysis: rain and irrigation events, field capacity, stress and saturation."""
+
 import logging
 from typing import List, Dict, Union, Tuple, Optional
 
@@ -22,9 +24,9 @@ _SM_PATTERN = re.compile(r'(?i)soil.?moisture.?(\d+)', re.IGNORECASE)
 _NUMBERED_DEPTH_MAP = {1: 10, 2: 30, 3: 40, 4: 50, 5: 20, 6: 60}
 
 def _extract_sm_cols(df: pd.DataFrame) -> Dict[int, str]:
-    """
-    Return {depth_int: column_name} for every soil moisture column in df,
-    regardless of the naming convention used by model_dump().
+    """Return {depth_int: column_name} for every soil moisture column in df.
+
+    Works regardless of the naming convention used by model_dump().
 
     Matches all of: soil_moisture_10, soilMoisture10, Soil_Moisture_10,
                     soil_moisture_10cm, Soil Moisture 10cm (%), ...
@@ -50,8 +52,7 @@ def _replace_zero_sm_with_nan(df: pd.DataFrame) -> pd.DataFrame:
 
 def _is_cumulative_rain(rain_series: pd.Series,
                         cumulative_threshold: float = 0.90) -> bool:
-    """
-    Auto-detect whether the rain column is a cumulative tipping-bucket counter.
+    """Auto-detect whether the rain column is a cumulative tipping-bucket counter.
 
     A cumulative counter broadcasts the same value repeatedly between tips.
     If >= `cumulative_threshold` fraction of non-zero readings have diff == 0
@@ -65,17 +66,14 @@ def _is_cumulative_rain(rain_series: pd.Series,
 
 
 def decode_tipping_bucket_rain(rain_series: pd.Series) -> pd.Series:
-    """
-    Convert a cumulative tipping-bucket counter into per-interval increments.
-    """
+    """Convert a cumulative tipping-bucket counter into per-interval increments."""
     increments = rain_series.diff().clip(lower=0)
     increments.iloc[0] = 0
     return increments
 
 
 def preprocess_dataset(data: List[DatasetScheme]) -> pd.DataFrame:
-    """
-    Standard preprocessing: convert to DataFrame, set timestamp index, fill missing rain.
+    """Standard preprocessing: convert to DataFrame, set timestamp index, fill missing rain.
 
     Every reading is kept, however many there are per day; per-day figures are aggregated later
     (rain summed, soil moisture averaged). Only readings with exactly the same time are duplicates
@@ -106,9 +104,7 @@ def preprocess_dataset(data: List[DatasetScheme]) -> pd.DataFrame:
 
 
 def weighted_average(values: List[Tuple[int, float]], weights: Dict[int, float]) -> Optional[float]:
-    """
-    Compute weighted average across depths given [(depth, value), ...].
-    """
+    """Compute weighted average across depths given [(depth, value), ...]."""
     total, weight_sum = 0.0, 0.0
     for depth, val in values:
         if depth in weights and val is not None and pd.notna(val):
@@ -131,11 +127,10 @@ def calculate_field_capacity(
     time_window_hours=settings.FIELD_CAPACITY_WINDOW_HOURS,
     rain_zero_tolerance=settings.RAIN_ZERO_TOLERANCE
 ) -> Union[float, None]:
-    """
-    Calculates weighted field capacity from the peak soil moisture after each large enough rain event.
+    """Calculates weighted field capacity from the peak soil moisture after each large enough rain event.
+
     A rain event is a run of consecutive rainy readings, its rain the sum of theirs.
     """
-
     sm_cols = _extract_sm_cols(df)
     if not sm_cols:
         logger.warning("No soil moisture columns detected. Check schema field names.")
@@ -222,7 +217,11 @@ def detect_irrigation_from_sm_response(
         sm_jump_pct: float = settings.SM_IRRIGATION_JUMP_PCT,
         gauge_blackout_days: int = settings.SM_GAUGE_BLACKOUT_DAYS,
 ) -> pd.Series:
+    """Days the weighted soil moisture rose by at least `sm_jump_pct` points without rain.
 
+    Days with heavy rain on the gauge, and the following `gauge_blackout_days`, are left out, so this finds
+    irrigation the rain gauge didn't catch. Returns each such day's rise.
+    """
     weighted_moisture = detect_weighted_moisture(df)
     if weighted_moisture.empty:
         return pd.Series(dtype=float)
@@ -264,6 +263,7 @@ def detect_weighted_oversaturation(df: pd.DataFrame, weighted_fc: float) -> List
 def suggest_wilting_point_fraction(df: pd.DataFrame,
                                    field_capacity: float,
                                    baseline_wp_fraction: float = 0.5) -> float:
+    """A wilting point as a share of field capacity, lowered below the baseline when the soil got drier."""
     if field_capacity is None or field_capacity == 0:
         return baseline_wp_fraction
 
@@ -311,9 +311,9 @@ def root_zone_thresholds(df: pd.DataFrame,
                          measured_fc: Optional[float],
                          field_capacity: Optional[float] = None,
                          wilting_point: Optional[float] = None) -> Tuple[float, float, float, float, bool]:
-    """
-    The root zone's field capacity, wilting point and stress level (shares of the soil volume), the stress
-    level as a share of field capacity, and whether the soil type was used.
+    """The root zone's field capacity, wilting point and stress level, as shares of the soil volume.
+
+    Also the stress level as a share of field capacity, and whether the soil type was used.
 
     Field capacity is the one measured from the readings (the moisture after rain has drained) whenever
     they allow it: sensors are not always calibrated to the true water content, and a measured value keeps
@@ -348,6 +348,7 @@ def root_zone_thresholds(df: pd.DataFrame,
 def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
                                     field_capacity: Optional[float] = None,
                                     wilting_point: Optional[float] = None) -> DatasetAnalysis:
+    """The full analysis of a dataset's readings, with a soil type's limits when given."""
     df = preprocess_dataset(dataset)
 
     start_date = df.index.min().isoformat()
@@ -419,6 +420,7 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
 def calculate_irrigation_datapoints(dataset: List[DatasetScheme],
                                     field_capacity: Optional[float] = None,
                                     wilting_point: Optional[float] = None) -> IrrigationDatapoints:
+    """The irrigation chart of a dataset: its readings, high-dose irrigation days and the soil's limits."""
     df = preprocess_dataset(dataset)
 
     daily_rain = df['rain'].resample("1D").sum()

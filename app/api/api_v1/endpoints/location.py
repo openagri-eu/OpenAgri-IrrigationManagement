@@ -1,3 +1,5 @@
+"""Locations: points whose ETo is stored, each the centre of a parcel boundary given as WKT."""
+
 from typing import Annotated, Optional
 
 import numpy
@@ -20,9 +22,9 @@ router = APIRouter()
 def parcel_boundary_problem(
     geometry
 ) -> Optional[str]:
-    """
-    Why a shape read from WKT can't be a parcel boundary, or None when it can. A boundary is a
-    POLYGON or MULTIPOLYGON whose points are all numbers on the globe (longitude -180 to 180, then
+    """Why a shape read from WKT can't be a parcel boundary, or None when it can.
+
+    A boundary is a POLYGON or MULTIPOLYGON whose points are all numbers on the globe (longitude -180 to 180, then
     latitude -90 to 90) and whose edges don't cross.
     """
     if geometry.geom_type not in ("Polygon", "MultiPolygon"):
@@ -51,8 +53,7 @@ def add_location_wkt(
     location_information: NewLocationWKT,
     db: Annotated[Session, Depends(get_db)]
 ) -> Message:
-    """
-    Add a new location based on parcel information (wkt format)
+    """Add a new location based on parcel information (wkt format).
 
     Each point is longitude then latitude, as in standard WKT. An example of a parcel represented with wkt:
     POLYGON ((21.2 40.2, 21.3 40.3, 25.2 40.5, 23.1 36.1, 21.2 40.2))
@@ -60,7 +61,6 @@ def add_location_wkt(
     WKT that can't be read gets 400. A shape that isn't a POLYGON or MULTIPOLYGON, has a point off the
     globe (longitude -180..180, latitude -90..90) or has edges that cross gets 422.
     """
-
     try:
         geometry = load_wkt_shape(location_information.coordinates)
     except (errors.ShapelyError, ValueError) as se:
@@ -137,10 +137,7 @@ def remove_location(
     location_id: int,
     db: Annotated[Session, Depends(get_db)]
 ):
-    """
-    Remove a location via ID (this also removes all recordings stored in database for this location)
-    """
-
+    """Remove a location via ID (this also removes all recordings stored in database for this location)."""
     location_db = location.get(db=db, id=location_id)
 
     if location_db is None:
@@ -165,11 +162,7 @@ def get_location(
     location_id: int,
     db: Annotated[Session, Depends(get_db)]
 ):
-
-    """
-    View a location by ID.
-    """
-
+    """View a location by ID."""
     location_db = location.get(db=db, id=location_id)
 
     if location_db is None:
@@ -185,10 +178,7 @@ def get_location(
 def get_all(
     db: Annotated[Session, Depends(get_db)]
 ):
-    """
-    Get all locations
-    """
-
+    """Get all locations."""
     locations = location.get_all(db=db)
 
     return LocationsDB(locations=locations)

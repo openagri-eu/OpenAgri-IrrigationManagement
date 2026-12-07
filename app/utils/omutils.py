@@ -1,3 +1,5 @@
+"""Open-Meteo: the ETo history of a location, fetched for the days not stored yet."""
+
 import datetime
 import logging
 from datetime import timezone, timedelta
@@ -28,7 +30,11 @@ def fetch_historical_eto_for_location(
         db: Session,
         kc_value: Optional[float] = None,
 ) -> Optional[EToResponse]:
+    """A location's ETo for every day of a period, multiplied by `kc_value` when given.
 
+    Days not stored yet are fetched from Open-Meteo and stored. None (and the cause in the log) when they can't be
+    fetched or stored.
+    """
     existing_db_records = crud.eto.get_calculations(
         db=db,
         from_date=from_date,

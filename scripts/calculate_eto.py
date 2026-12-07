@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-eto_pipeline.py
+"""Example: create a parcel and fetch and plot its ETo, with the Irrigation service's API.
 
 Creates a parcel (WKT) in the Irrigation service, picks the first location,
 retrieves ETo calculations for a date range, and plots the results.
@@ -54,10 +53,9 @@ def parse_iso_date(d: str) -> datetime:
 # ---- API wrappers ------------------------------------------------------------
 
 def create_parcel(base_url: str, token: str, wkt: str) -> Dict[str, Any]:
-    """
-    Create parcel by WKT.
-    POST /api/v1/location/parcel-wkt/
-    Body: {"coordinates": "<WKT POLYGON>"}
+    """Create parcel by WKT.
+
+    POST /api/v1/location/parcel-wkt/ Body: {"coordinates": "<WKT POLYGON>"}
     """
     url = f"{base_url.rstrip('/')}/api/v1/location/parcel-wkt/"
     body = {"coordinates": wkt}
@@ -71,8 +69,8 @@ def create_parcel(base_url: str, token: str, wkt: str) -> Dict[str, Any]:
     return data
 
 def list_locations(base_url: str, token: str) -> List[Dict[str, Any]]:
-    """
-    List all locations.
+    """List all locations.
+
     GET /api/v1/location/
     """
     url = f"{base_url.rstrip('/')}/api/v1/location/"
@@ -92,8 +90,8 @@ def list_locations(base_url: str, token: str) -> List[Dict[str, Any]]:
     return []
 
 def get_eto_calculations(base_url: str, token: str, location_id: str, from_date: str, to_date: str) -> Dict[str, Any]:
-    """
-    Fetch ETo time series for a location in a given date range.
+    """Fetch ETo time series for a location in a given date range.
+
     GET /api/v1/eto/get-calculations/{location_id}/from/{from_date}/to/{to_date}/
     """
     path = f"/api/v1/eto/get-calculations/{location_id}/from/{from_date}/to/{to_date}/"
@@ -110,7 +108,8 @@ def get_eto_calculations(base_url: str, token: str, location_id: str, from_date:
 # ---- Parsing & plotting ------------------------------------------------------
 
 def extract_eto_series(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """
+    """The ETo values of an answer as a series sorted by date.
+
     Given {"calculations":[{"date":"YYYY-MM-DD","value":float}, ...]},
     return sorted series: [{"date": datetime, "value": float}, ...]
     """
@@ -131,11 +130,11 @@ def extract_eto_series(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     return series
 
 def plot_eto(series: List[Dict[str, Any]], outfile: str = "eto_plot.png") -> None:
-    """
-    Plot ETo vs date:
-      - x-axis labeled as MM-DD (no year)
-      - show ALL dates as ticks
-      - annotate each point as (MM-DD, value)
+    """Plot ETo vs date.
+
+    - x-axis labeled as MM-DD (no year)
+    - show ALL dates as ticks
+    - annotate each point as (MM-DD, value)
     """
     if not series:
         print("No ETo data to plot.")
@@ -176,6 +175,7 @@ def plot_eto(series: List[Dict[str, Any]], outfile: str = "eto_plot.png") -> Non
 # ---- Main -------------------------------------------------------------------
 
 def main():
+    """Creates a parcel, takes the first location, fetches its ETo for the dates given and plots it with --plot."""
     parser = argparse.ArgumentParser(
         description="Create parcel (WKT), pick first location, fetch and plot ETo calculations.")
     parser.add_argument("--base-url", required=True, help="Service base URL (e.g., https://irm.test.horizon-openagri.eu)")

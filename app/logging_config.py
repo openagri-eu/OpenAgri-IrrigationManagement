@@ -1,3 +1,5 @@
+"""The service's logging: one line per message, at the level set by LOG_LEVEL."""
+
 import logging.config
 import os
 
@@ -5,6 +7,7 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
 
 def configure_logging() -> None:
+    """Sets up the service's log format and level (LOG_LEVEL, default INFO)."""
     logging.config.dictConfig(
         {
             "version": 1,

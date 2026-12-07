@@ -1,3 +1,5 @@
+"""Adding the built-in soil types to the database at start-up."""
+
 from models import SoilTypeValues
 
 from core.config import SOIL_WILTING_POINTS
@@ -5,9 +7,7 @@ from db.session import SessionLocal
 
 
 def insert_soil_values_into_db():
-    """
-    Inserts default WP values into DB only if missing.
-    """
+    """Inserts default WP values into DB only if missing."""
     db = SessionLocal()
 
     try:

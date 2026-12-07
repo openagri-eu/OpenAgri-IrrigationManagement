@@ -1,3 +1,5 @@
+"""GateKeeper: signing out and checking tokens, each within GATEKEEPER_TIMEOUT_SECONDS."""
+
 import requests
 from fastapi import HTTPException
 from requests import RequestException
@@ -9,6 +11,7 @@ from core.config import GATEKEEPER_TIMEOUT_SECONDS
 def gatekeeper_logout(
         refresh_token: str
 ):
+    """Signs out of GateKeeper with a refresh token; refuses with 400 when GateKeeper can't or won't."""
     try:
         response = requests.post(
             url=str(settings.GATEKEEPER_BASE_URL).strip("/") + "/api/logout/",
@@ -40,6 +43,10 @@ def check_token_for_validity(
         token: str,
         token_type: str
 ):
+    """Whether GateKeeper accepts a token (`token_type` is access or refresh).
+
+    Refuses with 400 when GateKeeper can't be reached or fails, or the token is missing.
+    """
     try:
         response = requests.post(
             url=str(settings.GATEKEEPER_BASE_URL).strip("/") + "/api/validate_token/",

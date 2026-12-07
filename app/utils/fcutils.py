@@ -1,3 +1,5 @@
+"""Farm Calendar, through GateKeeper: parcels and crops, and the centres of parcel boundaries."""
+
 from typing import Optional, Tuple
 
 import requests
@@ -18,7 +20,11 @@ def fetch_farm_crop_by_id(
         access_token: str,
         crop_id: str
 ):
+    """A Farm Calendar crop, or None when there is none with this id.
 
+    Raises FarmCalendarUnavailable when Farm Calendar can't be reached or fails, and refuses with Farm Calendar's
+    own status when it refuses the request.
+    """
     try:
         response_json = requests.get(
             url=str(settings.GATEKEEPER_BASE_URL).strip("/")
@@ -48,7 +54,7 @@ def select_kc_field(
         farm_crop: dict,
         stage: KcStage
 ) -> Optional[float]:
-
+    """The crop's coefficient (Kc) at a growth stage, or None when it isn't set."""
     if stage == KcStage.kc_init:
         raw_value = farm_crop.get("kc_init")
     elif stage == KcStage.kc_mid:
@@ -69,7 +75,10 @@ def fetch_parcel_by_id(
         access_token: str,
         parcel_id: str
 ):
+    """A Farm Calendar parcel, or None when there is none with this id.
 
+    A parcel that can't be fetched or read is refused with 502 (Farm Calendar's fault) or 400 (refused).
+    """
     try:
         response_json = requests.get(
             url=str(settings.GATEKEEPER_BASE_URL).strip("/")
@@ -116,8 +125,9 @@ def fetch_parcel_by_id(
 def load_wkt_shape(
         wkt_text: str
 ):
-    """
-    The shape a WKT text describes. Raises shapely's errors, or ValueError for missing or empty input.
+    """The shape a WKT text describes.
+
+    Raises shapely's errors, or ValueError for missing or empty input.
     """
     if not isinstance(wkt_text, str) or not wkt_text.strip():
         raise ValueError("No WKT was given.")
@@ -132,8 +142,7 @@ def load_wkt_shape(
 def centroid_lat_lon(
         geometry
 ) -> Tuple[float, float]:
-    """
-    (latitude, longitude) of the centre of a shape read from WKT.
+    """(latitude, longitude) of the centre of a shape read from WKT.
 
     WKT writes each point as "x y", which for geographic coordinates means longitude first, then
     latitude: "POLYGON ((23.7283 38.3092, ...))" lies near Athens, at latitude 38.3 and longitude 23.7.
@@ -146,8 +155,7 @@ def centroid_lat_lon(
 def wkt_centroid_lat_lon(
         wkt_text: str
 ) -> Tuple[float, float]:
-    """
-    (latitude, longitude) of the centre of a WKT shape; see centroid_lat_lon().
+    """(latitude, longitude) of the centre of a WKT shape; see centroid_lat_lon().
 
     Raises shapely's errors, or ValueError for missing or empty input.
     """
@@ -158,7 +166,6 @@ def fetch_parcel_lat_lon(
         parcel: dict
 ) -> Tuple[float, float]:
     """(latitude, longitude) of a Farm Calendar parcel: its location point, else the centre of its boundary."""
-
     # Use the parcel's own location point when it has one
     location = parcel.get("location") or {}
     try:

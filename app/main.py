@@ -1,3 +1,5 @@
+"""The FastAPI application: start-up tasks, the nightly job, CORS, the API routes and the request log."""
+
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -19,6 +21,7 @@ from logging_config import configure_logging
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    """At start-up: logging, the built-in soil types, the nightly ETo job and (with GateKeeper) registration."""
     configure_logging()
     insert_soil_values_into_db()
     scheduler.add_job(get_weather_data, 'cron', day_of_week='*', hour=22, minute=0, second=0)

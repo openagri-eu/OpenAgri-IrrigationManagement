@@ -1,3 +1,5 @@
+"""Database models of soil moisture readings and soil types."""
+
 import uuid
 
 from sqlalchemy import Column, Integer, Float, DateTime, String
@@ -7,6 +9,7 @@ from db.base_class import Base
 
 
 class Dataset(Base):
+    """One soil moisture reading of a dataset: moisture at six depths, rain, temperature and humidity."""
     __tablename__ = "dataset"
 
     id = Column(Integer, primary_key=True)
@@ -25,6 +28,7 @@ class Dataset(Base):
 
 
 class SoilTypeValues(Base):
+    """A soil type with its field capacity and wilting point, as shares of the soil volume."""
     __tablename__ = "soil_type_values"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, nullable=False)

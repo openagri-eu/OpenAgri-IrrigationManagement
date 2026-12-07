@@ -1,3 +1,5 @@
+"""Accounts: registration (through GateKeeper when it is used) and the signed-in account."""
+
 import requests
 from fastapi import APIRouter, Depends, HTTPException
 from requests import RequestException
@@ -21,10 +23,7 @@ def register(
         user_information: UserCreate,
         db: Annotated[Session, Depends(deps.get_db)]
 ) -> Message:
-    """
-    Registration API for the service.
-    """
-
+    """Registration API for the service."""
     pwd_check = settings.PASSWORD_SCHEMA_OBJ.validate(pwd=user_information.password)
     if not pwd_check:
         raise HTTPException(
@@ -74,8 +73,5 @@ def register(
 def get_me(
         current_user: Annotated[User, Depends(deps.get_current_user)]
 ) -> Any:
-    """
-    Returns user email
-    """
-
+    """Returns user email."""
     return current_user

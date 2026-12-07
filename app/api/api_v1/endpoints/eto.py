@@ -1,3 +1,8 @@
+"""Reference evapotranspiration (ETo): stored per location, or looked up for a parcel or coordinates.
+
+Optionally multiplied by a crop's coefficient (Kc) at a growth stage.
+"""
+
 import datetime
 import uuid
 
@@ -29,9 +34,9 @@ MAX_PERIOD_DAYS = 366
 
 
 def _latest_date_anywhere() -> datetime.date:
-    """
-    Today's date in the time zone furthest ahead (UTC+14). Used as "today" so that no caller's own
-    today is refused as a future date, whatever their time zone.
+    """Today's date in the time zone furthest ahead (UTC+14).
+
+    Used as "today" so that no caller's own today is refused as a future date, whatever their time zone.
     """
     return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date()
 
@@ -125,10 +130,7 @@ def get_calculations(
     stage: Optional[KcStage] = None,
     formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
-    """
-    Returns ETo calculations for the requested days
-    """
-
+    """Returns ETo calculations for the requested days."""
     _check_date_order(from_date, to_date)
 
     location_db = crud.location.get(db=db, id=location_id)
@@ -167,11 +169,10 @@ def calculate_eto_via_gk(
         stage: Optional[KcStage] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
-    """
-    Returns requested ETo calculations based on FC farm parcel and date interval
-    (at most 366 days, up to today)
-    """
+    """Returns requested ETo calculations based on FC farm parcel and date interval.
 
+    At most 366 days, up to today.
+    """
     _check_weather_period(from_date, to_date)
 
     parcel_fc = fetch_parcel_by_id(access_token=access_token, parcel_id=parcel_id)
@@ -211,10 +212,7 @@ def calculate_eto_by_coordinates(
         stage: Optional[KcStage] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
-    """
-    Returns ETo calculations for specific coordinates on demand (at most 366 days, up to today).
-    """
-
+    """Returns ETo calculations for specific coordinates on demand (at most 366 days, up to today)."""
     _check_weather_period(from_date, to_date)
 
     weather_data = fetch_weather_data(
@@ -251,6 +249,10 @@ def fetch_and_store_eto(
     stage: Optional[KcStage] = None,
     formatting: Literal["JSON", "JSON-LD"] = "JSON"
 ):
+    """Returns a location's ETo for the requested days, fetching the days not stored yet from Open-Meteo.
+
+    The fetched days are stored for the next request. At most 366 days, up to today.
+    """
     _check_weather_period(from_date, to_date)
 
     kc_value = _resolve_kc_value(access_token=access_token, crop=crop, stage=stage)

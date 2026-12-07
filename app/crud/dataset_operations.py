@@ -1,3 +1,5 @@
+"""Database operations on soil moisture readings, grouped in datasets by name."""
+
 from typing import Iterable, List
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,10 +11,10 @@ from schemas import Dataset as DatasetSchema
 
 
 class CrudDataset(CRUDBase[DatasetModel, DatasetSchema, dict]):
-
+    """Soil moisture readings: save an upload, look up, list and delete datasets."""
     def add_datasets(self, db: Session, readings: List[DatasetSchema]) -> int:
-        """
-        Saves the readings of one upload in one transaction: either all of them are saved or none.
+        """Saves the readings of one upload in one transaction: either all of them are saved or none.
+
         On a database error the session is rolled back and the SQLAlchemyError is raised again.
         """
         db.add_all([
@@ -42,6 +44,7 @@ class CrudDataset(CRUDBase[DatasetModel, DatasetSchema, dict]):
         return sorted(row.dataset_id for row in query.all())
 
     def get_datasets(self, db: Session, dataset_id: str):
+        """A dataset's readings in time order; readings with the same time in upload order."""
         # In time order; readings with the same time in upload order, so the analysis can keep the
         # one uploaded last.
         return (
@@ -52,12 +55,13 @@ class CrudDataset(CRUDBase[DatasetModel, DatasetSchema, dict]):
         )
 
     def get_all_datasets(self, db: Session):
+        """A query for the names of all datasets, each once."""
         return db.query(DatasetModel.dataset_id.distinct().label("dataset_id"))
 
     def delete_datasets(self, db: Session, dataset_id: str) -> int:
-        """
-        Deletes every reading of a dataset; returns how many there were. On a database error the session is
-        rolled back and the SQLAlchemyError is raised again.
+        """Deletes every reading of a dataset; returns how many there were.
+
+        On a database error the session is rolled back and the SQLAlchemyError is raised again.
         """
         try:
             deleted = db.query(DatasetModel).filter_by(dataset_id=dataset_id).delete()

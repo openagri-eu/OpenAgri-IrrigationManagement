@@ -1,3 +1,5 @@
+"""The nightly job that calculates and stores today's ETo for every location from Open-Meteo's weather."""
+
 import datetime
 import logging
 
@@ -22,6 +24,7 @@ FORECAST_DAILY_VARIABLES = (
 
 
 def get_weather_data():
+    """Stores today's ETo for every location; a location whose weather fails is logged and skipped."""
     session = db.session.SessionLocal()
     try:
         _store_todays_eto(session)

@@ -1,3 +1,5 @@
+"""Database operations on stored ETo values, one per location and day."""
+
 import datetime
 import logging
 from typing import Optional, List
@@ -14,8 +16,9 @@ logger = logging.getLogger(__name__)
 
 
 class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
-
+    """Stored ETo values: save one or many, and look them up for a period."""
     def create(self, db: Session, obj_in: EtoCreate) -> Optional[Eto]:
+        """Saves one day's ETo; None when the location doesn't exist or the database refuses it."""
         obj_in_data = obj_in.model_dump()
 
         location_db = db.query(Location).filter(Location.id == obj_in.location_id).first()
@@ -36,6 +39,7 @@ class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
         return db_obj
 
     def get_calculations(self, db: Session, from_date: datetime.date, to_date: datetime.date, location_id: int):
+        """A location's stored ETo values from one day to another, both included, the latest first."""
         return (
             db.query(Eto)
             .filter(Eto.location_id == location_id, Eto.date >= from_date, Eto.date <= to_date)
@@ -44,6 +48,10 @@ class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
         )
 
     def batch_create(self, db: Session, obj_in: List[EtoCreate]) -> Optional[List[Eto]]:
+        """Saves many ETo values in one transaction, leaving out those of locations deleted meanwhile.
+
+        None when the database refuses them.
+        """
         db_objects = []
 
         wanted = [x.location_id for x in obj_in]

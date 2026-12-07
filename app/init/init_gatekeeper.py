@@ -1,3 +1,5 @@
+"""Registering the service's endpoints with GateKeeper at start-up, so GateKeeper can pass requests on."""
+
 import logging
 
 import requests
@@ -18,6 +20,7 @@ ROUTERS_TO_REGISTER = (
 
 
 def endpoints_to_register():
+    """Every (path, methods) of the routers GateKeeper passes on, the paths with their prefixes."""
     # The routes are read from the routers themselves, because FastAPI 0.13x and later no longer copies routes
     # into a router that includes them.
     return [
@@ -40,6 +43,11 @@ def _logout(refresh: str) -> None:
 
 
 def register_apis_to_gatekeeper():
+    """Signs in to GateKeeper, registers every endpoint and signs out.
+
+    A GateKeeper that can't be reached or refuses the sign-in is logged and the service starts all the same, without
+    its endpoints registered; a refused endpoint is logged and the others are still registered.
+    """
     try:
         response = requests.post(
             url=str(settings.GATEKEEPER_BASE_URL) + "/api/login/",

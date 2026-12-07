@@ -1,3 +1,8 @@
+"""Soil moisture datasets: upload, list, delete and analyse readings.
+
+Also the soil types and depth weights the analysis uses.
+"""
+
 import logging
 import uuid
 
@@ -46,10 +51,7 @@ def _soil_limits(db: Session, soil: Optional[uuid.UUID]) -> Tuple[Optional[float
 async def set_weights(
         weight_scheme: WeightScheme
 ):
-    """
-    Sets the weights for soil analysis.
-    """
-
+    """Sets the weights for soil analysis."""
     new_weights = {
         10: weight_scheme.val_10,
         20: weight_scheme.val_20,
@@ -67,10 +69,7 @@ async def set_weights(
 
 @router.get("/weights/", response_model=WeightScheme, dependencies=[Depends(deps.get_jwt)])
 async def get_weights() -> WeightScheme:
-    """
-    Gets the weights for soil analysis
-    """
-
+    """Gets the weights for soil analysis."""
     weights_for_response = {str(k): v for k, v in settings.GLOBAL_WEIGHTS.items()}
 
     return WeightScheme.model_validate(weights_for_response)
@@ -80,6 +79,7 @@ async def get_weights() -> WeightScheme:
 def get_all_datasets_ids(
         db: Annotated[Session, Depends(deps.get_db)]
 ) -> list[str]:
+    """Returns the names of all datasets."""
     db_ids = crud_dataset.get_all_datasets(db)
     return [row.dataset_id for row in db_ids.all()]
 
@@ -90,8 +90,7 @@ def upload_dataset(
         db: Annotated[Session, Depends(deps.get_db)],
         append: bool = False
 ):
-    """
-    Uploads soil moisture readings; each one names its dataset in dataset_id.
+    """Uploads soil moisture readings; each one names its dataset in dataset_id.
 
     - Dataset names: 1 to 64 letters, digits, spaces, "_" or "-" (trimmed); not "weights",
       "soil-types" or "soil-moisture".
@@ -131,11 +130,10 @@ def upload_dataset(
 def get_soil_types(
         db: Annotated[Session, Depends(deps.get_db)]
 ):
-    """
-    Returns a list of all available soil types, including their id.
+    """Returns a list of all available soil types, including their id.
+
     Used to populate dropdowns in the frontend.
     """
-
     return db.query(SoilTypeValues).all()
 
 
@@ -144,10 +142,7 @@ def get_soil_type(
         soil_type_id: uuid.UUID,
         db: Annotated[Session, Depends(deps.get_db)]
 ):
-    """
-    Returns a single soil type by id.
-    """
-
+    """Returns a single soil type by id."""
     query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil_type_id).first()
     if query_row is None:
         raise HTTPException(status_code=404, detail=f"Soil type with id '{soil_type_id}' not found")
@@ -160,11 +155,10 @@ def create_soil_type(
         soil_type_in: SoilTypeCreate,
         db: Annotated[Session, Depends(deps.get_db)]
 ):
-    """
-    Adds a new soil type with its field capacity and wilting point values.
+    """Adds a new soil type with its field capacity and wilting point values.
+
     Rejects the request if the soil type already exists.
     """
-
     exists = db.query(SoilTypeValues).filter(SoilTypeValues.soil_type == soil_type_in.soil_type).first()
     if exists:
         raise HTTPException(status_code=409, detail=f"Soil type '{soil_type_in.soil_type}' already exists")
@@ -186,11 +180,10 @@ def update_soil_type(
         soil_type_in: SoilTypeUpdate,
         db: Annotated[Session, Depends(deps.get_db)]
 ):
-    """
-    Updates a soil type's name and/or field capacity/wilting point values.
+    """Updates a soil type's name and/or field capacity/wilting point values.
+
     All fields are optional - only the provided ones are changed.
     """
-
     query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil_type_id).first()
     if query_row is None:
         raise HTTPException(status_code=404, detail=f"Soil type with id '{soil_type_id}' not found")
@@ -227,10 +220,7 @@ def delete_soil_type(
         soil_type_id: uuid.UUID,
         db: Annotated[Session, Depends(deps.get_db)]
 ):
-    """
-    Deletes a soil type by id.
-    """
-
+    """Deletes a soil type by id."""
     query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil_type_id).first()
     if query_row is None:
         raise HTTPException(status_code=404, detail=f"Soil type with id '{soil_type_id}' not found")
@@ -248,7 +238,7 @@ def get_dataset(
         db: Annotated[Session, Depends(deps.get_db)],
         formatting: Literal["JSON", "JSON-LD"] = "JSON-LD"
 ):
-
+    """Returns a dataset's readings in time order, as JSON-LD (the default) or as plain JSON."""
     db_dataset = crud_dataset.get_datasets(db, dataset_id)
     if not db_dataset:
         raise HTTPException(status_code=404, detail="No datasets with that id")
@@ -264,6 +254,7 @@ def remove_dataset(
         dataset_id: str,
         db: Annotated[Session, Depends(deps.get_db)]
 ):
+    """Deletes a dataset and all its readings."""
     try:
         deleted = crud_dataset.delete_datasets(db, dataset_id)
     except SQLAlchemyError as error:
@@ -283,6 +274,11 @@ def analyse_soil_moisture(
         soil: Optional[uuid.UUID] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON-LD"
 ):
+    """Analyses a dataset's soil moisture.
+
+    Finds irrigation and rain events, field capacity, the stress level and the days the soil was too wet or too
+    dry. With `soil`, the soil type's field capacity and wilting point are used where the readings can't give them.
+    """
     dataset: list[Dataset] = crud_dataset.get_datasets(db, dataset_id)
     dataset = [DatasetScheme(**data_part.__dict__) for data_part in dataset]
 
@@ -305,9 +301,7 @@ def get_irrigation_datapoints(
         db: Annotated[Session, Depends(deps.get_db)],
         soil: Optional[uuid.UUID] = None
 ):
-    """
-        Returns high dose irrigation datapoints for easier charts representation
-    """
+    """Returns high dose irrigation datapoints for easier charts representation."""
     dataset: list[Dataset] = crud_dataset.get_datasets(db, dataset_id)
     dataset = [DatasetScheme(**data_part.__dict__) for data_part in dataset]
 

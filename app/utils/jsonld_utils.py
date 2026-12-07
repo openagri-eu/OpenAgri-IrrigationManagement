@@ -1,3 +1,5 @@
+"""The linked-data (JSON-LD) forms of datasets, analyses and ETo values."""
+
 from typing import List
 
 import utils
@@ -11,6 +13,7 @@ SOIL_MOISTURE_DEPTHS_CM = (10, 20, 30, 40, 50, 60)
 
 
 def jsonld_get_dataset(dataset: list[Dataset]):
+    """A dataset's readings as JSON-LD: one observation collection per reading, one observation per depth."""
     context = utils.context
     graph = []
 
@@ -76,6 +79,7 @@ def jsonld_get_dataset(dataset: list[Dataset]):
 
 
 def jsonld_analyse_soil_moisture(analysis: DatasetAnalysis):
+    """A soil moisture analysis as JSON-LD."""
     context = utils.context
     analysis_uuid = uuid.uuid4()
 
@@ -151,6 +155,7 @@ def jsonld_analyse_soil_moisture(analysis: DatasetAnalysis):
 
 
 def jsonld_eto_response(eto: EToResponse):
+    """ETo values as JSON-LD, one observation per day."""
     context = utils.context
     graph = []
 
