@@ -139,7 +139,7 @@ For a more detailed view of the APIs, checkout [API.md](API.md). A running servi
 
 ## Evapotranspiration (ETo) Workflow
 
-- **Register your location**: Use `POST /api/v1/location/parcel-wkt/` to register a parcel from its boundary in WKT, each point longitude first. The boundary must be a valid `POLYGON` or `MULTIPOLYGON` on the globe (422 otherwise) and lie in continental Europe. Every day at 22:00 (server time) the service fetches the weather for each registered location from Open-Meteo and stores that day's ETo.
+- **Register your location**: Use `POST /api/v1/location/parcel-wkt/` to register a parcel from its boundary in WKT, each point longitude first. The boundary must be a valid `POLYGON` or `MULTIPOLYGON` on the globe (422 otherwise) and lie in continental Europe. Every day at 22:07 (server time) the service fetches the weather for each registered location from Open-Meteo and stores that day's ETo; a location for which Open-Meteo is busy or doesn't answer is asked again twice, 10 seconds apart.
 
 - **Retrieve ETo Calculations**: Call `GET /api/v1/eto/get-calculations/{location_id}/from/{from_date}/to/{to_date}/` to get the stored ETo calculations for your registered location in that period. `GET /api/v1/eto/calculate-gk/` (`parcel_id` of a Farm Calendar parcel, `from_date`, `to_date`) and `GET /api/v1/eto/calculate-coordinates/` (`latitude`, `longitude`, `from_date`, `to_date`) get ETo from the weather service instead, for at most 366 days up to today.
 

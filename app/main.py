@@ -24,7 +24,8 @@ async def lifespan(_app: FastAPI):
     """At start-up: logging, the built-in soil types, the nightly ETo job and (with GateKeeper) registration."""
     configure_logging()
     insert_soil_values_into_db()
-    scheduler.add_job(get_weather_data, 'cron', day_of_week='*', hour=22, minute=0, second=0)
+    # At 22:07 rather than on the hour, when Open-Meteo is busiest and has refused requests.
+    scheduler.add_job(get_weather_data, 'cron', day_of_week='*', hour=22, minute=7, second=0)
     scheduler.start()
     if settings.USING_GATEKEEPER:
         register_apis_to_gatekeeper()

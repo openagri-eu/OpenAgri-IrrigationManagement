@@ -2,8 +2,9 @@
 The nightly job that stores today's reference evapotranspiration (ETo) for every location, and the ETo history
 fetched from Open-Meteo on request.
 
-The job asks Open-Meteo for each location's weather and calculates ETo with the ETo library (FAO-56). A location
-whose weather can't be fetched or read is skipped and logged; the others are still stored. The ETo calculation
+The job asks Open-Meteo for each location's weather and calculates ETo with the ETo library (FAO-56). When
+Open-Meteo is busy or doesn't answer, the location is asked again after a pause (three times in all). A location
+whose weather still can't be fetched, or can't be read, is skipped and logged; the others are still stored. The ETo calculation
 itself runs for real here: with ETo 1.1.0 it failed on numpy 2.4 and later, so the job stored nothing.
 
 Runs against an in-memory SQLite database; Open-Meteo is replaced by a fake.
@@ -62,8 +63,10 @@ def run_job(make_session, weather_for):
         return weather_for(latitude)
 
     with mock.patch.object(background_tasks.db.session, "SessionLocal", make_session), \
-            mock.patch.object(background_tasks.requests, "get", side_effect=fake_get) as get:
+            mock.patch.object(background_tasks.requests, "get", side_effect=fake_get) as get, \
+            mock.patch.object(background_tasks.time, "sleep") as sleep:
         background_tasks.get_weather_data()
+    get.pauses = [call.args[0] for call in sleep.call_args_list]
     return get
 
 
@@ -128,3 +131,39 @@ def test_a_failed_eto_history_fetch_is_logged(make_session, caplog):
 
     assert answer is None
     assert f"Couldn't fetch or save the ETo of location {location_id} from {day} to {day}." in caplog.text
+
+
+def test_a_busy_open_meteo_is_asked_again_after_a_pause(make_session, caplog):
+    (location_id,) = add_locations(make_session, (38.31, 23.73))
+    answers = iter([Reply(503, {}), Reply(429, {}), Reply(200, {"daily": TODAY_WEATHER, "elevation": 112.5})])
+
+    get = run_job(make_session, lambda lat: next(answers))
+
+    assert set(stored(make_session)) == {location_id}
+    assert get.call_count == 3
+    assert get.pauses == [background_tasks.FORECAST_RETRY_PAUSE_SECONDS] * 2
+
+
+def test_an_unreachable_open_meteo_is_tried_three_times_then_the_location_is_skipped(make_session, caplog):
+    (location_id,) = add_locations(make_session, (38.31, 23.73))
+
+    def unreachable(lat):
+        raise requests.Timeout("no answer")
+
+    with caplog.at_level(logging.WARNING, logger="jobs.background_tasks"):
+        get = run_job(make_session, unreachable)
+
+    assert stored(make_session) == {}
+    assert get.call_count == 3
+    assert f"Couldn't reach Open-Meteo for location {location_id} (attempt 3 of 3)" in caplog.text
+
+
+def test_a_refusal_that_isnt_about_load_is_not_tried_again(make_session, caplog):
+    (location_id,) = add_locations(make_session, (38.31, 23.73))
+
+    with caplog.at_level(logging.WARNING, logger="jobs.background_tasks"):
+        get = run_job(make_session, lambda lat: Reply(400, {"reason": "bad request"}))
+
+    assert get.call_count == 1
+    assert get.pauses == []
+    assert f"Open-Meteo answered HTTP 400 for location {location_id} (attempt 1 of 3)" in caplog.text

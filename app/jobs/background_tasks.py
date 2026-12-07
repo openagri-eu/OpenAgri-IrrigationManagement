@@ -2,6 +2,7 @@
 
 import datetime
 import logging
+import time
 
 import pandas as pd
 import requests
@@ -22,6 +23,12 @@ FORECAST_DAILY_VARIABLES = (
     "wind_speed_10m_mean,temperature_2m_min"
 )
 
+# Open-Meteo sometimes refuses for a moment (busy or rate-limited) or doesn't answer; such a location is asked
+# again after a pause, up to FORECAST_ATTEMPTS times in all.
+FORECAST_ATTEMPTS = 3
+FORECAST_RETRY_PAUSE_SECONDS = 10
+BUSY_STATUSES = {429, 500, 502, 503, 504}
+
 
 def get_weather_data():
     """Stores today's ETo for every location; a location whose weather fails is logged and skipped."""
@@ -32,6 +39,33 @@ def get_weather_data():
         session.close()
 
 
+def _fetch_forecast(location):
+    """Open-Meteo's answer for a location, or None (with the reason logged) when it can't be had.
+
+    A refusal because Open-Meteo is busy, or no answer at all, is tried again after a pause; any other refusal is
+    final at once.
+    """
+    url = "{}?latitude={}&longitude={}&daily={}&timezone=auto&past_days=1&forecast_days=1".format(
+        settings.OPEN_METEO_FORECAST_URL, location.latitude, location.longitude, FORECAST_DAILY_VARIABLES)
+    for attempt in range(1, FORECAST_ATTEMPTS + 1):
+        try:
+            response = requests.get(url=url, timeout=120)
+        except RequestException:
+            if attempt == FORECAST_ATTEMPTS:
+                logger.warning("Couldn't reach Open-Meteo for location %s (attempt %s of %s); no ETo for it today.",
+                               location.id, attempt, FORECAST_ATTEMPTS, exc_info=True)
+                return None
+        else:
+            if 200 <= response.status_code < 300:
+                return response
+            if response.status_code not in BUSY_STATUSES or attempt == FORECAST_ATTEMPTS:
+                logger.warning("Open-Meteo answered HTTP %s for location %s (attempt %s of %s); no ETo for it today.",
+                               response.status_code, location.id, attempt, FORECAST_ATTEMPTS)
+                return None
+        time.sleep(FORECAST_RETRY_PAUSE_SECONDS)
+    return None
+
+
 def _store_todays_eto(session):
     locations = session.query(Location).all()
 
@@ -40,21 +74,8 @@ def _store_todays_eto(session):
 
     weather_info = []
     for location in locations:
-        try:
-            response = requests.get(
-                url="{}?latitude={}&longitude={}&daily={}&timezone=auto&past_days=1&forecast_days=1".format(
-                    settings.OPEN_METEO_FORECAST_URL, location.latitude, location.longitude,
-                    FORECAST_DAILY_VARIABLES),
-                timeout=120
-            )
-        except RequestException:
-            logger.warning("Couldn't reach Open-Meteo for location %s; no ETo for it today.", location.id,
-                           exc_info=True)
-            continue
-
-        if not 200 <= response.status_code < 300:
-            logger.warning("Open-Meteo answered HTTP %s for location %s; no ETo for it today.",
-                           response.status_code, location.id)
+        response = _fetch_forecast(location)
+        if response is None:
             continue
 
         body = response.json()
