@@ -1,7 +1,7 @@
-import datetime
+import logging
 import uuid
 
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -9,15 +9,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api import deps
-from models import User, Dataset, SoilTypeValues
+from models import Dataset, SoilTypeValues
 from schemas import Dataset as DatasetScheme
 from schemas import DatasetUpload
 from schemas import WeightScheme
 from schemas import Message
-from schemas import IrrigationDatapoints, SoilTypeCreate, SoilTypeUpdate, SoilTypeValuesScheme
+from schemas import SoilTypeCreate, SoilTypeUpdate, SoilTypeValuesScheme
 from schemas import wilting_point_problem
 from crud import dataset as crud_dataset
-from api.deps import get_jwt
 
 from utils import calculate_soil_analysis_metrics, calculate_irrigation_datapoints
 
@@ -27,6 +26,20 @@ from core.config import settings
 
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
+
+
+def _soil_limits(db: Session, soil: Optional[uuid.UUID]) -> Tuple[Optional[float], Optional[float]]:
+    # (field capacity, wilting point) of the chosen soil type, or (None, None) without one.
+    if not soil:
+        return None, None
+
+    query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil).first()
+    if query_row is None:
+        raise HTTPException(status_code=404, detail="Soil type not found")
+
+    return query_row.field_capacity, query_row.wilting_point
 
 
 @router.post("/weights/", response_model=Message, dependencies=[Depends(deps.get_jwt)])
@@ -49,39 +62,33 @@ async def set_weights(
     settings.GLOBAL_WEIGHTS.clear()
     settings.GLOBAL_WEIGHTS.update(new_weights)
 
-    msg = Message(message="Successfully uploaded weights per depths")
+    return Message(message="Successfully uploaded weights per depths")
 
-    return msg
 
 @router.get("/weights/", response_model=WeightScheme, dependencies=[Depends(deps.get_jwt)])
-async def get_weights(
-
-) -> WeightScheme:
+async def get_weights() -> WeightScheme:
     """
     Gets the weights for soil analysis
     """
 
     weights_for_response = {str(k): v for k, v in settings.GLOBAL_WEIGHTS.items()}
 
-    response_value = WeightScheme.model_validate(weights_for_response)
-
-    return response_value
+    return WeightScheme.model_validate(weights_for_response)
 
 
 @router.get("/", dependencies=[Depends(deps.get_jwt)])
 def get_all_datasets_ids(
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ) -> list[str]:
     db_ids = crud_dataset.get_all_datasets(db)
-    ids = [row.dataset_id for row in db_ids.all()]
-    return ids
+    return [row.dataset_id for row in db_ids.all()]
 
 
 @router.post("/", dependencies=[Depends(deps.get_jwt)], response_model=Message)
 def upload_dataset(
         dataset: list[DatasetUpload],
-        append: bool = False,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)],
+        append: bool = False
 ):
     """
     Uploads soil moisture readings; each one names its dataset in dataset_id.
@@ -110,18 +117,19 @@ def upload_dataset(
 
     try:
         saved = crud_dataset.add_datasets(db, dataset)
-    except SQLAlchemyError:
+    except SQLAlchemyError as error:
+        logger.exception("Couldn't save an upload of %s readings.", len(dataset))
         raise HTTPException(
             status_code=500,
             detail="A database error occurred; nothing was saved. Please try again."
-        )
+        ) from error
 
     return Message(message="Successfully uploaded {} readings".format(saved))
 
 
 @router.get("/soil-types/", response_model=List[SoilTypeValuesScheme], dependencies=[Depends(deps.get_jwt)])
 def get_soil_types(
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     """
     Returns a list of all available soil types, including their id.
@@ -134,7 +142,7 @@ def get_soil_types(
 @router.get("/soil-types/{soil_type_id}/", response_model=SoilTypeValuesScheme, dependencies=[Depends(deps.get_jwt)])
 def get_soil_type(
         soil_type_id: uuid.UUID,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     """
     Returns a single soil type by id.
@@ -150,7 +158,7 @@ def get_soil_type(
 @router.post("/soil-types/", response_model=Message, dependencies=[Depends(deps.get_jwt)])
 def create_soil_type(
         soil_type_in: SoilTypeCreate,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     """
     Adds a new soil type with its field capacity and wilting point values.
@@ -176,7 +184,7 @@ def create_soil_type(
 def update_soil_type(
         soil_type_id: uuid.UUID,
         soil_type_in: SoilTypeUpdate,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     """
     Updates a soil type's name and/or field capacity/wilting point values.
@@ -217,7 +225,7 @@ def update_soil_type(
 @router.delete("/soil-types/{soil_type_id}/", response_model=Message, dependencies=[Depends(deps.get_jwt)])
 def delete_soil_type(
         soil_type_id: uuid.UUID,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     """
     Deletes a soil type by id.
@@ -235,9 +243,9 @@ def delete_soil_type(
 
 
 @router.get("/{dataset_id}/", dependencies=[Depends(deps.get_jwt)])
-async def get_dataset(
+def get_dataset(
         dataset_id: str,
-        db: Session = Depends(deps.get_db),
+        db: Annotated[Session, Depends(deps.get_db)],
         formatting: Literal["JSON", "JSON-LD"] = "JSON-LD"
 ):
 
@@ -254,12 +262,13 @@ async def get_dataset(
 @router.delete("/{dataset_id}/", dependencies=[Depends(deps.get_jwt)], response_model=Message)
 def remove_dataset(
         dataset_id: str,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ):
     try:
         deleted = crud_dataset.delete_datasets(db, dataset_id)
-    except:
-        raise HTTPException(status_code=400, detail="Could not delete dataset")
+    except SQLAlchemyError as error:
+        logger.exception("Couldn't delete dataset %s.", dataset_id)
+        raise HTTPException(status_code=400, detail="Could not delete dataset") from error
 
     if deleted == 0:
         raise HTTPException(status_code=400, detail="No dataset with given id")
@@ -270,7 +279,7 @@ def remove_dataset(
 @router.get("/{dataset_id}/analysis/", dependencies=[Depends(deps.get_jwt)])
 def analyse_soil_moisture(
         dataset_id: str,
-        db: Session = Depends(deps.get_db),
+        db: Annotated[Session, Depends(deps.get_db)],
         soil: Optional[uuid.UUID] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON-LD"
 ):
@@ -280,16 +289,7 @@ def analyse_soil_moisture(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    field_capacity = None
-    wilting_point = None
-    if soil:
-        query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil).first()
-        if query_row is None:
-            raise HTTPException(status_code=404, detail="Soil type not found")
-
-        field_capacity = query_row.field_capacity
-        wilting_point = query_row.wilting_point
-
+    field_capacity, wilting_point = _soil_limits(db, soil)
 
     result = calculate_soil_analysis_metrics(dataset, field_capacity, wilting_point)
 
@@ -302,7 +302,7 @@ def analyse_soil_moisture(
 @router.get("/{dataset_id}/irrigation-datapoints/", dependencies=[Depends(deps.get_jwt)])
 def get_irrigation_datapoints(
         dataset_id: str,
-        db: Session = Depends(deps.get_db),
+        db: Annotated[Session, Depends(deps.get_db)],
         soil: Optional[uuid.UUID] = None
 ):
     """
@@ -314,29 +314,7 @@ def get_irrigation_datapoints(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    field_capacity = None
-    wilting_point = None
-    if soil:
-        query_row = db.query(SoilTypeValues).filter(SoilTypeValues.id == soil).first()
-        if query_row is None:
-            raise HTTPException(status_code=404, detail="Soil type not found")
+    field_capacity, wilting_point = _soil_limits(db, soil)
 
-        field_capacity = query_row.field_capacity
-        wilting_point = query_row.wilting_point
+    return calculate_irrigation_datapoints(dataset, field_capacity, wilting_point)
 
-    result = calculate_irrigation_datapoints(dataset, field_capacity, wilting_point)
-
-    return result
-
-
-@router.get("/soil-moisture/{parcel_id}/from/{from_date}/to/{to_date}")
-def get_soil_moisture(
-        parcel_id: str,
-        from_date: datetime.date,
-        to_date: datetime.date,
-        access_token: str = Depends(get_jwt),
-):
-    """
-        Returns requested soil moisture analysis based on FC farm parcel and date interval
-    """
-    pass

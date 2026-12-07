@@ -1,4 +1,5 @@
 import datetime
+import logging
 from datetime import timezone, timedelta
 from typing import Optional
 
@@ -8,7 +9,10 @@ from retry_requests import retry
 from sqlalchemy.orm import Session
 
 import crud
+from core.config import settings
 from schemas import EToResponse, Calculation, EtoCreate
+
+logger = logging.getLogger(__name__)
 
 cache_session = requests_cache.CachedSession('.cache', expire_after=3600)
 retry_session = retry(cache_session, retries=5, backoff_factor=0.2)
@@ -43,7 +47,7 @@ def fetch_historical_eto_for_location(
         fetch_start = min(missing_dates)
         fetch_end = max(missing_dates)
 
-        url = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+        url = settings.OPEN_METEO_HISTORICAL_URL
         params = {
             "latitude": latitude,
             "longitude": longitude,
@@ -84,7 +88,9 @@ def fetch_historical_eto_for_location(
                 if created_records is None:
                     return None
 
-        except Exception as e:
+        except Exception:
+            logger.exception("Couldn't fetch or save the ETo of location %s from %s to %s.",
+                             location_id, fetch_start, fetch_end)
             return None
 
     calculations_list = []

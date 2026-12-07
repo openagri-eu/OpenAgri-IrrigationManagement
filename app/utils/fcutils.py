@@ -21,12 +21,13 @@ def fetch_farm_crop_by_id(
 
     try:
         response_json = requests.get(
-            url=str(settings.GATEKEEPER_BASE_URL).strip("/") + "/api/proxy/farmcalendar/api/v1/FarmCrops/{}/?format=json".format(crop_id),
+            url=str(settings.GATEKEEPER_BASE_URL).strip("/")
+                + "/api/proxy/farmcalendar/api/v1/FarmCrops/{}/?format=json".format(crop_id),
             headers={"Content-Type": "application/json", "Authorization": "Bearer {}".format(access_token)},
             timeout=30
         )
-    except RequestException:
-        raise FarmCalendarUnavailable()
+    except RequestException as error:
+        raise FarmCalendarUnavailable() from error
 
     if response_json.status_code == 404:
         return None
@@ -71,15 +72,16 @@ def fetch_parcel_by_id(
 
     try:
         response_json = requests.get(
-            url=str(settings.GATEKEEPER_BASE_URL).strip("/") + "/api/proxy/farmcalendar/api/v1/FarmParcels/{}/?format=json".format(parcel_id),
+            url=str(settings.GATEKEEPER_BASE_URL).strip("/")
+                + "/api/proxy/farmcalendar/api/v1/FarmParcels/{}/?format=json".format(parcel_id),
             headers={"Content-Type": "application/json", "Authorization": "Bearer {}".format(access_token)},
             timeout=30
         )
-    except RequestException:
+    except RequestException as error:
         raise HTTPException(
             status_code=502,
             detail="Couldn't reach Farm Calendar to look up the parcel. Please try again later."
-        )
+        ) from error
 
     if response_json.status_code == 404:
         return None
@@ -87,7 +89,8 @@ def fetch_parcel_by_id(
     if response_json.status_code >= 500:
         raise HTTPException(
             status_code=502,
-            detail="Farm Calendar isn't available right now (HTTP {}). Please try again later.".format(response_json.status_code)
+            detail="Farm Calendar isn't available right now (HTTP {}). Please try again later.".format(
+                response_json.status_code)
         )
 
     if not 200 <= response_json.status_code < 300:
@@ -180,4 +183,4 @@ def fetch_parcel_lat_lon(
         raise HTTPException(
             status_code=400,
             detail="Error during WKT parsing, provided WKT format has issues: {}".format(se)
-        )
+        ) from se

@@ -70,17 +70,18 @@ def fetch_weather_data(
             },
             timeout=WEATHER_DATA_TIMEOUT_SECONDS
         )
-    except RequestException:
+    except RequestException as error:
         raise HTTPException(
             status_code=502,
             detail="Couldn't reach the weather service. Please try again later."
-        )
+        ) from error
 
     status = response.status_code
     if 400 <= status < 500 and status not in _NOT_CALLERS_FAULT:
         raise HTTPException(
             status_code=400,
-            detail="The weather service refused the request (HTTP {}): {}".format(status, _weather_error_detail(response))
+            detail="The weather service refused the request (HTTP {}): {}".format(
+                status, _weather_error_detail(response))
         )
 
     if not 200 <= status < 300:

@@ -18,7 +18,7 @@ from jobs.background_tasks import get_weather_data
 from logging_config import configure_logging
 
 @asynccontextmanager
-async def lifespan(fa: FastAPI):
+async def lifespan(_app: FastAPI):
     configure_logging()
     insert_soil_values_into_db()
     scheduler.add_job(get_weather_data, 'cron', day_of_week='*', hour=22, minute=0, second=0)

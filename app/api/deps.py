@@ -1,4 +1,4 @@
-from typing import Generator
+from typing import Annotated, Generator
 
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
@@ -16,16 +16,16 @@ reusable_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token/")
 
 
 def get_db() -> Generator:
+    db = SessionLocal()
     try:
-        db = SessionLocal()
         yield db
     finally:
         db.close()
 
 
 def get_jwt(
-        token: str = Depends(reusable_oauth2),
-        db: Session = Depends(get_db)
+        token: Annotated[str, Depends(reusable_oauth2)],
+        db: Annotated[Session, Depends(get_db)]
 ):
     if not token:
         raise HTTPException(
@@ -61,20 +61,19 @@ def get_refresh_token(
         )
 
     # If you're using the gatekeeper, check whether the token in question is real
-    if settings.USING_GATEKEEPER:
-        if not check_token_for_validity(token=refresh_token, token_type="refresh"):
-            raise HTTPException(
-                status_code=400,
-                detail="Error, invalid token"
-            )
+    if settings.USING_GATEKEEPER and not check_token_for_validity(token=refresh_token, token_type="refresh"):
+        raise HTTPException(
+            status_code=400,
+            detail="Error, invalid token"
+        )
 
     return refresh_token
 
 
 # Only use when you're expecting a token that came from PDM, not GK
 def get_current_user(
-        token: str = Depends(get_jwt),
-        db: Session = Depends(get_db)
+        token: Annotated[str, Depends(get_jwt)],
+        db: Annotated[Session, Depends(get_db)]
 ) -> User:
 
     user_id = decode_token(token)

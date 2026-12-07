@@ -4,29 +4,29 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from crud.base import CRUDBase
-from models import Dataset as DM
-from schemas import Dataset as DS
+from models import Dataset as DatasetModel
+from schemas import Dataset as DatasetSchema
 
 
-class CrudDataset(CRUDBase[DM, DS, dict]):
+class CrudDataset(CRUDBase[DatasetModel, DatasetSchema, dict]):
 
-    def add_datasets(self, db: Session, readings: List[DS]) -> int:
+    def add_datasets(self, db: Session, readings: List[DatasetSchema]) -> int:
         """
         Saves the readings of one upload in one transaction: either all of them are saved or none.
         On a database error the session is rolled back and the SQLAlchemyError is raised again.
         """
         db.add_all([
-            DM(dataset_id=reading.dataset_id,
-               date=reading.date,
-               soil_moisture_10=reading.soil_moisture_10,
-               soil_moisture_20=reading.soil_moisture_20,
-               soil_moisture_30=reading.soil_moisture_30,
-               soil_moisture_40=reading.soil_moisture_40,
-               soil_moisture_50=reading.soil_moisture_50,
-               soil_moisture_60=reading.soil_moisture_60,
-               rain=reading.rain,
-               temperature=reading.temperature,
-               humidity=reading.humidity)
+            DatasetModel(dataset_id=reading.dataset_id,
+                         date=reading.date,
+                         soil_moisture_10=reading.soil_moisture_10,
+                         soil_moisture_20=reading.soil_moisture_20,
+                         soil_moisture_30=reading.soil_moisture_30,
+                         soil_moisture_40=reading.soil_moisture_40,
+                         soil_moisture_50=reading.soil_moisture_50,
+                         soil_moisture_60=reading.soil_moisture_60,
+                         rain=reading.rain,
+                         temperature=reading.temperature,
+                         humidity=reading.humidity)
             for reading in readings
         ])
         try:
@@ -38,21 +38,34 @@ class CrudDataset(CRUDBase[DM, DS, dict]):
 
     def existing_dataset_ids(self, db: Session, dataset_ids: Iterable[str]) -> List[str]:
         """Those of `dataset_ids` that already have readings."""
-        query = db.query(DM.dataset_id).filter(DM.dataset_id.in_(list(dataset_ids))).distinct()
+        query = db.query(DatasetModel.dataset_id).filter(DatasetModel.dataset_id.in_(list(dataset_ids))).distinct()
         return sorted(row.dataset_id for row in query.all())
 
-    def get_datasets(self, db: Session, dataset_id: int):
+    def get_datasets(self, db: Session, dataset_id: str):
         # In time order; readings with the same time in upload order, so the analysis can keep the
         # one uploaded last.
-        return db.query(DM).filter(DM.dataset_id == dataset_id).order_by(DM.date, DM.id).all()
+        return (
+            db.query(DatasetModel)
+            .filter(DatasetModel.dataset_id == dataset_id)
+            .order_by(DatasetModel.date, DatasetModel.id)
+            .all()
+        )
 
     def get_all_datasets(self, db: Session):
-        return db.query(DM.dataset_id.distinct().label("dataset_id"))
+        return db.query(DatasetModel.dataset_id.distinct().label("dataset_id"))
 
-    def delete_datasets(self, db: Session, dataset_id:int):
-        deleted = db.query(DM).filter_by(dataset_id=dataset_id).delete()
-        db.commit()
+    def delete_datasets(self, db: Session, dataset_id: str) -> int:
+        """
+        Deletes every reading of a dataset; returns how many there were. On a database error the session is
+        rolled back and the SQLAlchemyError is raised again.
+        """
+        try:
+            deleted = db.query(DatasetModel).filter_by(dataset_id=dataset_id).delete()
+            db.commit()
+        except SQLAlchemyError:
+            db.rollback()
+            raise
         return deleted
 
 
-dataset = CrudDataset(DM)
+dataset = CrudDataset(DatasetModel)

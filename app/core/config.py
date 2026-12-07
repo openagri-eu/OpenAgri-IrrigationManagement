@@ -3,7 +3,7 @@ from typing import Optional, Any, List
 from password_validator import PasswordValidator
 from pydantic import field_validator, AnyHttpUrl
 from pydantic_settings import BaseSettings
-from os import path, environ
+from os import path
 
 # Built-in soil types: "soil_type": [field capacity, wilting point], both as shares of the soil volume
 # (m3/m3), the wilting point always below the field capacity. The texture classes use the class averages
@@ -12,6 +12,9 @@ from os import path, environ
 # Mishra et al. (2018), HESS 22, 4935-4957, table B1. Peat and chalk are not texture classes and have no
 # such average: they keep this table's earlier field capacity, and their wilting point is its earlier
 # share of that field capacity (peat 0.40, chalk 0.45) turned into a share of the soil volume.
+# How long to wait for GateKeeper (sign-in, token checks, registration) before giving up, in seconds.
+GATEKEEPER_TIMEOUT_SECONDS = 30
+
 SOIL_WILTING_POINTS = {
     "sand": [0.091, 0.033],
     "loamy_sand": [0.125, 0.055],
@@ -43,6 +46,7 @@ class Settings(BaseSettings):
     SQLALCHEMY_DATABASE_URI: Optional[str] = None
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
+    @classmethod
     def assemble_db_connection(cls, v: Optional[str], info) -> Any:
         if isinstance(v, str):
             return v
@@ -101,6 +105,12 @@ class Settings(BaseSettings):
     GATEKEEPER_USERNAME: Optional[str] = None
     GATEKEEPER_PASSWORD: Optional[str] = None
     SERVICE_NAME: str = "irrigation"
+
+    # Outside services; the defaults are the public ones. Open-Meteo gives the ETo history and the weather the nightly
+    # job calculates ETo from; OpenTopoData's EU-DEM 25 m data set confirms a new parcel is in Europe.
+    OPEN_METEO_HISTORICAL_URL: str = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+    OPEN_METEO_FORECAST_URL: str = "https://api.open-meteo.com/v1/forecast"
+    OPENTOPODATA_URL: str = "https://api.opentopodata.org/v1/eudem25m"
 
 
 settings = Settings()

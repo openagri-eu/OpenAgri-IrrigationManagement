@@ -1,4 +1,5 @@
 import datetime
+import logging
 from typing import Optional, List
 
 from sqlalchemy import desc
@@ -9,10 +10,12 @@ from crud.base import CRUDBase
 from models import Eto, Location
 from schemas import EtoCreate, EtoUpdate
 
+logger = logging.getLogger(__name__)
+
 
 class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
 
-    def create(self, db: Session, obj_in: EtoCreate, **kwargs) -> Optional[Eto]:
+    def create(self, db: Session, obj_in: EtoCreate) -> Optional[Eto]:
         obj_in_data = obj_in.model_dump()
 
         location_db = db.query(Location).filter(Location.id == obj_in.location_id).first()
@@ -25,18 +28,26 @@ class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
         try:
             db.commit()
         except SQLAlchemyError:
+            db.rollback()
+            logger.exception("Couldn't save the ETo of %s for location %s.", obj_in.date, obj_in.location_id)
             return None
         db.refresh(db_obj)
 
         return db_obj
 
-    def get_calculations(self, db: Session, from_date:datetime.date, to_date: datetime.date, location_id: int):
-        return db.query(Eto).filter(Eto.location_id == location_id, Eto.date >= from_date, Eto.date <= to_date).order_by(desc(Eto.date)).all()
+    def get_calculations(self, db: Session, from_date: datetime.date, to_date: datetime.date, location_id: int):
+        return (
+            db.query(Eto)
+            .filter(Eto.location_id == location_id, Eto.date >= from_date, Eto.date <= to_date)
+            .order_by(desc(Eto.date))
+            .all()
+        )
 
-    def batch_create(self, db: Session, obj_in: List[EtoCreate], **kwargs) -> Optional[List[Eto]]:
+    def batch_create(self, db: Session, obj_in: List[EtoCreate]) -> Optional[List[Eto]]:
         db_objects = []
 
-        location_ids = [l[0] for l in db.query(Location.id).filter(Location.id.in_([x.location_id for x in obj_in])).all()]
+        wanted = [x.location_id for x in obj_in]
+        location_ids = [row[0] for row in db.query(Location.id).filter(Location.id.in_(wanted)).all()]
 
         for obj in obj_in:
             # continue instead of db.rollback() because if one locations is removed during the job, due to another
@@ -55,6 +66,7 @@ class CrudEto(CRUDBase[Eto, EtoCreate, EtoUpdate]):
             db.commit()
         except SQLAlchemyError:
             db.rollback()
+            logger.exception("Couldn't save %s ETo values.", len(db_objects))
             return None
 
         for obj in db_objects:

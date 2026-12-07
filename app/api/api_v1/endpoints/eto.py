@@ -1,7 +1,7 @@
 import datetime
 import uuid
 
-from typing import Literal, List, Optional
+from typing import Annotated, Literal, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -11,7 +11,16 @@ import crud
 from api.deps import get_jwt
 
 from schemas import EToResponse, Calculation, KcStage
-from utils import jsonld_eto_response, fetch_parcel_by_id, fetch_parcel_lat_lon, fetch_farm_crop_by_id, select_kc_field, FarmCalendarUnavailable, TimeUnit, fetch_weather_data, fetch_historical_eto_for_location
+from utils import (
+    FarmCalendarUnavailable,
+    fetch_farm_crop_by_id,
+    fetch_historical_eto_for_location,
+    fetch_parcel_by_id,
+    fetch_parcel_lat_lon,
+    fetch_weather_data,
+    jsonld_eto_response,
+    select_kc_field,
+)
 
 router = APIRouter()
 
@@ -61,12 +70,12 @@ def _calculations_from_weather(weather_data: dict) -> List[Calculation]:
             Calculation(date=wd["date"], value=wd["values"].get("et0_fao_evapotranspiration"))
             for wd in weather_data["data"]
         ]
-    except (KeyError, TypeError, AttributeError, ValueError):
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
         # ValueError includes pydantic's ValidationError (e.g. a date or value that isn't one)
         raise HTTPException(
             status_code=502,
             detail="The weather service sent ETo figures that couldn't be read."
-        )
+        ) from error
 
 
 def _apply_kc(calculations: List[Calculation], kc_value: Optional[float]) -> None:
@@ -87,13 +96,13 @@ def _resolve_kc_value(access_token: str, crop: Optional[uuid.UUID], stage: Optio
 
     try:
         farm_crop = fetch_farm_crop_by_id(access_token=access_token, crop_id=str(crop))
-    except FarmCalendarUnavailable:
+    except FarmCalendarUnavailable as error:
         # Without the crop's Kc this can't be the crop's water use; plain ETo under that label would mislead.
         raise HTTPException(
             status_code=503,
             detail="Farm Calendar can't be reached, so the crop's coefficient (Kc) is unknown. "
                    "Try again in a moment, or choose no crop to see ETo."
-        )
+        ) from error
 
     if farm_crop is None:
         raise HTTPException(404, f"No crop found in FarmCalendar with id {crop}")
@@ -110,8 +119,8 @@ def get_calculations(
     location_id: int,
     from_date: datetime.date,
     to_date: datetime.date,
-    db: Session = Depends(deps.get_db),
-    access_token: str = Depends(get_jwt),
+    db: Annotated[Session, Depends(deps.get_db)],
+    access_token: Annotated[str, Depends(get_jwt)],
     crop: Optional[uuid.UUID] = None,
     stage: Optional[KcStage] = None,
     formatting: Literal["JSON", "JSON-LD"] = "JSON"
@@ -145,9 +154,7 @@ def get_calculations(
 
     if formatting.lower() == "json":
         return eto_response
-    else:
-        jsonld_response = jsonld_eto_response(eto_response)
-        return jsonld_response
+    return jsonld_eto_response(eto_response)
 
 
 @router.get("/calculate-gk/")
@@ -155,8 +162,7 @@ def calculate_eto_via_gk(
         parcel_id: str,
         from_date: datetime.date,
         to_date: datetime.date,
-        access_token: str = Depends(get_jwt),
-        db: Session = Depends(deps.get_db),
+        access_token: Annotated[str, Depends(get_jwt)],
         crop: Optional[uuid.UUID] = None,
         stage: Optional[KcStage] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON"
@@ -191,9 +197,7 @@ def calculate_eto_via_gk(
 
     if formatting.lower() == "json":
         return response_json
-    else:
-        jsonld_response = jsonld_eto_response(response_json)
-        return jsonld_response
+    return jsonld_eto_response(response_json)
 
 
 @router.get("/calculate-coordinates/", dependencies=[Depends(get_jwt)])
@@ -202,8 +206,7 @@ def calculate_eto_by_coordinates(
         longitude: float,
         from_date: datetime.date,
         to_date: datetime.date,
-        db: Session = Depends(deps.get_db),
-        access_token: str = Depends(get_jwt),
+        access_token: Annotated[str, Depends(get_jwt)],
         crop: Optional[uuid.UUID] = None,
         stage: Optional[KcStage] = None,
         formatting: Literal["JSON", "JSON-LD"] = "JSON"
@@ -232,8 +235,7 @@ def calculate_eto_by_coordinates(
 
     if formatting.lower() == "json":
         return response_obj
-    else:
-        return jsonld_eto_response(response_obj)
+    return jsonld_eto_response(response_obj)
 
 
 @router.get("/fetch-and-store-eto/")
@@ -243,8 +245,8 @@ def fetch_and_store_eto(
     longitude: float,
     from_date: datetime.date,
     to_date: datetime.date,
-    db: Session = Depends(deps.get_db),
-    access_token: str = Depends(get_jwt),
+    db: Annotated[Session, Depends(deps.get_db)],
+    access_token: Annotated[str, Depends(get_jwt)],
     crop: Optional[uuid.UUID] = None,
     stage: Optional[KcStage] = None,
     formatting: Literal["JSON", "JSON-LD"] = "JSON"
@@ -271,5 +273,4 @@ def fetch_and_store_eto(
 
     if formatting.lower() == "json":
         return response_json
-    else:
-        return jsonld_eto_response(response_json)
+    return jsonld_eto_response(response_json)

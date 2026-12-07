@@ -67,7 +67,7 @@ def test_a_period_of_366_days_is_allowed_but_not_367():
 def calculate_gk(from_date, to_date):
     return eto_endpoints.calculate_eto_via_gk(
         parcel_id="parcel-1", from_date=from_date, to_date=to_date, access_token="token",
-        db=MagicMock(), crop=None, stage=None, formatting="JSON")
+        crop=None, stage=None, formatting="JSON")
 
 
 def test_crop_water_need_refuses_bad_dates_before_looking_anything_up(monkeypatch):

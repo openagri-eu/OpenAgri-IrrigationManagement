@@ -14,7 +14,7 @@ from utils.soil_analysis import (
     calculate_field_capacity,
     calculate_irrigation_datapoints,
     calculate_soil_analysis_metrics,
-    detect_irrigation_from_sm_resposne,
+    detect_irrigation_from_sm_response,
     detect_weighted_moisture,
     preprocess_dataset,
 )
@@ -111,7 +111,7 @@ def test_daily_soil_moisture_is_the_mean_of_the_days_readings():
     df = preprocess_dataset(data)
     no_rain = df["rain"].resample("1D").sum()
 
-    rises = detect_irrigation_from_sm_resposne(df, no_rain, high_dose_threshold_mm=5.0, sm_jump_pct=3.0)
+    rises = detect_irrigation_from_sm_response(df, no_rain, high_dose_threshold_mm=5.0, sm_jump_pct=3.0)
 
     # The single wet reading only lifts 21 Sept's mean by under 1 point; the jump shows on 22 Sept.
     assert list(rises.index) == [pd.Timestamp("2024-09-22")]

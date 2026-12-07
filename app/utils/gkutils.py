@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from requests import RequestException
 
 from core import settings
+from core.config import GATEKEEPER_TIMEOUT_SECONDS
 
 
 def gatekeeper_logout(
@@ -14,13 +15,14 @@ def gatekeeper_logout(
             headers={"Content-Type": "application/json"},
             json={
                 "refresh": "{}".format(refresh_token)
-            }
+            },
+            timeout=GATEKEEPER_TIMEOUT_SECONDS
         )
-    except RequestException as re:
+    except RequestException as error:
         raise HTTPException(
             status_code=400,
-            detail="Error, can't connect to gatekeeper instance [{}]".format(re)
-        )
+            detail="Error, can't connect to gatekeeper instance [{}]".format(error)
+        ) from error
 
     if response.status_code == 400:
         raise HTTPException(
@@ -45,13 +47,14 @@ def check_token_for_validity(
             json={
                 "token": token,
                 "token_type": token_type # Can be either access or refresh
-            }
+            },
+            timeout=GATEKEEPER_TIMEOUT_SECONDS
         )
-    except RequestException as re:
+    except RequestException as error:
         raise HTTPException(
             status_code=400,
-            detail="Error, can't connect to gatekeeper instance [{}]".format(re)
-        )
+            detail="Error, can't connect to gatekeeper instance [{}]".format(error)
+        ) from error
 
     if response.status_code == 400:
 

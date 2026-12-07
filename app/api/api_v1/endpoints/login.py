@@ -6,8 +6,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from requests import RequestException
 from sqlalchemy.orm import Session
 
-from core.security import *
-from core.config import settings
+from core.security import create_token
+from core.config import GATEKEEPER_TIMEOUT_SECONDS, settings
 from api import deps
 from crud import user
 from schemas import Token, Message
@@ -18,7 +18,7 @@ router = APIRouter()
 @router.post("/access-token/", response_model=Token)
 def login_access_token(
         form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ) -> Token:
     """
     OAuth2 compatible token login, get an [access token, refresh token] pair for future requests
@@ -48,13 +48,14 @@ def login_access_token(
             response = requests.post(
                 url=str(settings.GATEKEEPER_BASE_URL).rstrip("/") + "/api/login/",
                 headers={"Content-Type": "application/json"},
-                json={"username": "{}".format(form_data.username), "password": "{}".format(form_data.password)}
+                json={"username": "{}".format(form_data.username), "password": "{}".format(form_data.password)},
+                timeout=GATEKEEPER_TIMEOUT_SECONDS
             )
-        except RequestException:
+        except RequestException as error:
             raise HTTPException(
                 status_code=400,
                 detail="Network error during communication with GateKeeper, please try again"
-            )
+            ) from error
 
         if response.status_code == 401:
             raise HTTPException(
@@ -70,7 +71,6 @@ def login_access_token(
 
         response_json = response.json()
 
-        
         if response_json["success"]:
 
             response_token = Token(
@@ -87,9 +87,11 @@ def login_access_token(
     return response_token
 
 
-@router.post("/logout/", response_model=Message, dependencies=[Depends(deps.is_using_gatekeeper), Depends(deps.get_jwt)])
+@router.post(
+    "/logout/", response_model=Message, dependencies=[Depends(deps.is_using_gatekeeper), Depends(deps.get_jwt)]
+)
 def logout(
-        refresh_token: str = Depends(deps.get_refresh_token)
+        refresh_token: Annotated[str, Depends(deps.get_refresh_token)]
 ) -> Message:
     """
     Logout
@@ -97,8 +99,6 @@ def logout(
 
     gatekeeper_logout(refresh_token)
 
-    response_message = Message(
+    return Message(
         message="Successfully logged out!"
     )
-
-    return response_message

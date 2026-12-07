@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Annotated, Optional
 
 import numpy
 import requests
@@ -9,6 +9,7 @@ from shapely.validation import explain_validity
 from sqlalchemy.orm import Session
 
 from api.deps import get_jwt, get_db
+from core.config import settings
 from schemas import Message, LocationCreate, NewLocationWKT, LocationsDB, LocationDB
 from crud import location
 from utils import centroid_lat_lon, load_wkt_shape
@@ -25,13 +26,15 @@ def parcel_boundary_problem(
     latitude -90 to 90) and whose edges don't cross.
     """
     if geometry.geom_type not in ("Polygon", "MultiPolygon"):
-        return "A parcel boundary must be a POLYGON or MULTIPOLYGON; this WKT is a {}.".format(geometry.geom_type.upper())
+        return "A parcel boundary must be a POLYGON or MULTIPOLYGON; this WKT is a {}.".format(
+            geometry.geom_type.upper())
 
     if not numpy.isfinite(get_coordinates(geometry)).all():
-        return "Every point must be two numbers, longitude then latitude; this boundary has a point that is NaN or infinite."
+        return ("Every point must be two numbers, longitude then latitude; this boundary has a point that is NaN or"
+                " infinite.")
 
     min_lon, min_lat, max_lon, max_lat = geometry.bounds
-    if not (-180 <= min_lon and max_lon <= 180 and -90 <= min_lat and max_lat <= 90):
+    if not (min_lon >= -180 and max_lon <= 180 and min_lat >= -90 and max_lat <= 90):
         return ("Every point must be a longitude from -180 to 180 followed by a latitude from -90 to 90;"
                 " this boundary reaches longitude {} to {} and latitude {} to {}."
                 " Check that each point is longitude first, then latitude.").format(min_lon, max_lon, min_lat, max_lat)
@@ -42,10 +45,11 @@ def parcel_boundary_problem(
 
     return None
 
+
 @router.post("/parcel-wkt/", response_model=Message, dependencies=[Depends(get_jwt)])
 def add_location_wkt(
     location_information: NewLocationWKT,
-    db: Session = Depends(get_db)
+    db: Annotated[Session, Depends(get_db)]
 ) -> Message:
     """
     Add a new location based on parcel information (wkt format)
@@ -64,7 +68,7 @@ def add_location_wkt(
             status_code=400,
             detail="Error during WKT parsing, please check format, floats,"
                    " that it encompasses a closed structure. Specific exception information: [{}]".format(se)
-        )
+        ) from se
 
     # Checked before the elevation lookup, so an impossible shape isn't reported as a lookup problem.
     problem = parcel_boundary_problem(geometry)
@@ -76,16 +80,16 @@ def add_location_wkt(
     # Check whether opentopo returns an elevation (opentopodata takes "latitude,longitude")
     try:
         response_otd = requests.get(
-            url="https://api.opentopodata.org/v1/{}?locations={},{}".format("eudem25m", c_latitude, c_longitude),
+            url="{}?locations={},{}".format(settings.OPENTOPODATA_URL, c_latitude, c_longitude),
             timeout=30
         )
-    except RequestException:
+    except RequestException as error:
         raise HTTPException(
             status_code=400,
             detail="Error, can't check topographical location of wkt parcel, please try again later."
-        )
+        ) from error
 
-    if (response_otd.status_code / 100) != 2:
+    if not 200 <= response_otd.status_code < 300:
         raise HTTPException(
             status_code=400,
             detail="Error, topographical api issue, please try again later."
@@ -118,7 +122,12 @@ def add_location_wkt(
                    "are supported currently. Check that each point is longitude first, then latitude."
         )
 
-    location.create(db=db, obj_in=LocationCreate(latitude=float(c_latitude), longitude=float(c_longitude)))
+    created = location.create(db=db, obj_in=LocationCreate(latitude=float(c_latitude), longitude=float(c_longitude)))
+    if created is None:
+        raise HTTPException(
+            status_code=500,
+            detail="A database error occurred; the location was not saved. Please try again."
+        )
 
     return Message(message="Successfully created new location!")
 
@@ -126,7 +135,7 @@ def add_location_wkt(
 @router.delete("/{location_id}/", response_model=Message, dependencies=[Depends(get_jwt)])
 def remove_location(
     location_id: int,
-    db: Session = Depends(get_db)
+    db: Annotated[Session, Depends(get_db)]
 ):
     """
     Remove a location via ID (this also removes all recordings stored in database for this location)
@@ -140,16 +149,21 @@ def remove_location(
             detail="Location with ID:{} does not exist.".format(location_id)
         )
 
-    location.remove(db=db, id=location_id)
+    if location.remove(db=db, id=location_id) is None:
+        raise HTTPException(
+            status_code=500,
+            detail="A database error occurred; the location was not deleted. Please try again."
+        )
 
     return Message(
         message="Successfully deleted the location"
     )
 
+
 @router.get("/{location_id}/", response_model=LocationDB, dependencies=[Depends(get_jwt)])
 def get_location(
     location_id: int,
-    db: Session = Depends(get_db)
+    db: Annotated[Session, Depends(get_db)]
 ):
 
     """
@@ -166,9 +180,10 @@ def get_location(
 
     return location_db
 
+
 @router.get("/", response_model=LocationsDB, dependencies=[Depends(get_jwt)])
 def get_all(
-    db: Session = Depends(get_db)
+    db: Annotated[Session, Depends(get_db)]
 ):
     """
     Get all locations

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
 import json
 import re
 import sys
@@ -73,13 +74,16 @@ def parse_depth_from_header(col: str) -> Optional[int]:
     cl = col.lower()
     # soil_moisture_30 or "Soil Moisture 30"
     m = re.search(r'soil[_\s]*moisture[_\s]*([0-9]{1,3})\b', cl)
-    if m: return int(m.group(1))
+    if m:
+        return int(m.group(1))
     # with cm, e.g. "Soil Moisture 30cm (%)"
     m = re.search(r'soil[\s_]*moisture.*?([0-9]{1,3})\s*cm', cl)
-    if m: return int(m.group(1))
+    if m:
+        return int(m.group(1))
     # generic "<number>cm" alongside moisture
     m = re.search(r'([0-9]{1,3})\s*cm', cl)
-    if m and "moisture" in cl: return int(m.group(1))
+    if m and "moisture" in cl:
+        return int(m.group(1))
     return None
 
 def map_soil_columns(df: pd.DataFrame) -> Dict[int, str]:
@@ -100,7 +104,7 @@ def coerce_float(val) -> Optional[float]:
         return None
     try:
         return float(val)
-    except Exception:
+    except (TypeError, ValueError):
         return None
 
 # --- API Calls ---
@@ -115,7 +119,7 @@ def post_dataset(base_url: str, token: str, payload: List[Dict[str, Any]]) -> Di
     resp = requests.post(url, headers=headers, data=json.dumps(payload), timeout=120)
     try:
         data = resp.json()
-    except Exception:
+    except ValueError:
         data = {"raw": resp.text}
     if resp.status_code >= 400:
         raise RuntimeError(f"POST {url} failed ({resp.status_code}): {data}")
@@ -135,25 +139,23 @@ def get_analysis(base_url: str, token: str, dataset_id: str) -> Dict[str, Any]:
     resp = requests.get(url, headers=headers, params=params, timeout=60)
     try:
         data = resp.json()
-    except Exception:
+    except ValueError:
         data = {"raw": resp.text}
     if resp.status_code >= 400:
         raise RuntimeError(f"GET {url} failed ({resp.status_code}): {data}")
     return data
 
+def _first_value(analysis: Dict[str, Any], candidates: List[str], same) -> Any:
+    for k in analysis:
+        # A key whose value is None doesn't count, so a later key can still match.
+        if analysis[k] is not None and any(same(k.lower(), c.lower()) for c in candidates):
+            return analysis[k]
+    return None
+
 def extract_event_dates(analysis: Dict[str, Any], candidates: List[str]) -> List[pd.Timestamp]:
-    found = None
-    for k in analysis.keys():
-        for c in candidates:
-            if k.lower() == c.lower():
-                found = analysis[k]; break
-        if found is not None: break
+    found = _first_value(analysis, candidates, lambda key, candidate: key == candidate)
     if found is None:
-        for k in analysis.keys():
-            for c in candidates:
-                if c.lower() in k.lower():
-                    found = analysis[k]; break
-            if found is not None: break
+        found = _first_value(analysis, candidates, lambda key, candidate: candidate in key)
     if not found:
         return []
     if isinstance(found, dict) and "dates" in found:
@@ -162,14 +164,11 @@ def extract_event_dates(analysis: Dict[str, Any], candidates: List[str]) -> List
         found = [found]
     out: List[pd.Timestamp] = []
     for v in found:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             out.append(pd.to_datetime(v, utc=True))
-        except Exception:
-            pass
     if not out:
         return []
-    out = sorted(pd.Series(out).drop_duplicates().tolist())
-    return out
+    return sorted(pd.Series(out).drop_duplicates().tolist())
 
 def ensure_missing_soil_depths(df: pd.DataFrame, depth_to_col: Dict[int, str], date_col: str) -> pd.DataFrame:
     # add zero columns for missing depths
@@ -192,7 +191,7 @@ def build_payload(
 ) -> List[Dict[str, Any]]:
     payload: List[Dict[str, Any]] = []
     zeros_cols = {col for col in df.columns if df[col].dtype != object and df[col].eq(0.0).all()}
-    for _, row in df.iterrows():
+    for row in df.to_dict("records"):
         item = {
             "dataset_id": dataset_id,
             "date": isoformat_utc(row[date_col]),
@@ -299,6 +298,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as e:
+    except (RuntimeError, ValueError, OSError, requests.RequestException) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

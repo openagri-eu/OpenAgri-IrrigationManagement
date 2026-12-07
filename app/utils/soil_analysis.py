@@ -1,3 +1,4 @@
+import logging
 from typing import List, Dict, Union, Tuple, Optional
 
 from schemas import Dataset as DatasetScheme
@@ -13,6 +14,8 @@ import pandas as pd
 import numpy as np
 
 import re
+
+logger = logging.getLogger(__name__)
 
 _SM_PATTERN = re.compile(r'(?i)soil.?moisture.?(\d+)', re.IGNORECASE)
 
@@ -31,10 +34,7 @@ def _extract_sm_cols(df: pd.DataFrame) -> Dict[int, str]:
         m = _SM_PATTERN.search(str(col))
         if m:
             raw_num = int(m.group(1))
-            if raw_num in _NUMBERED_DEPTH_MAP and raw_num <= 6:
-                depth = _NUMBERED_DEPTH_MAP[raw_num]
-            else:
-                depth = raw_num
+            depth = _NUMBERED_DEPTH_MAP[raw_num] if raw_num in _NUMBERED_DEPTH_MAP and raw_num <= 6 else raw_num
             result[depth] = col
 
     return result
@@ -97,10 +97,10 @@ def preprocess_dataset(data: List[DatasetScheme]) -> pd.DataFrame:
     df['rain'] = df['rain'].fillna(0)
 
     if _is_cumulative_rain(df['rain']):
-        print("Rain column detected as cumulative tipping-bucket — decoding to increments.")
+        logger.info("Rain column detected as cumulative tipping-bucket — decoding to increments.")
         df['rain'] = decode_tipping_bucket_rain(df['rain'])
     else:
-        print("Rain column detected as per-interval increments — no decoding needed.")
+        logger.info("Rain column detected as per-interval increments — no decoding needed.")
 
     return df
 
@@ -120,9 +120,9 @@ def weighted_average(values: List[Tuple[int, float]], weights: Dict[int, float])
 def _log_active_depths(sm_cols: Dict[int, str], df: pd.DataFrame) -> None:
     active = [col for col in sm_cols.values() if df[col].notna().any()]
     missing = [col for col in sm_cols.values() if not df[col].notna().any()]
-    print(f"Active soil moisture depths : {active}")
+    logger.info("Active soil moisture depths : %s", active)
     if missing:
-        print(f"Depths with no data (all NaN): {missing} - excluded from calculations")
+        logger.info("Depths with no data (all NaN): %s - excluded from calculations", missing)
 
 
 def calculate_field_capacity(
@@ -138,7 +138,7 @@ def calculate_field_capacity(
 
     sm_cols = _extract_sm_cols(df)
     if not sm_cols:
-        print("WARNING: No soil moisture columns detected. Check schema field names.")
+        logger.warning("No soil moisture columns detected. Check schema field names.")
         return None
 
     _log_active_depths(sm_cols, df)
@@ -173,9 +173,9 @@ def calculate_field_capacity(
                 field_capacity_candidates[col].append(float(valid.max()))
 
     if not any(field_capacity_candidates.values()):
-        print(
-            "WARNING: No qualifying rain events found for field capacity calculation. "
-            f"Current RAIN_THRESHOLD_MM={rain_threshold_mm}. Consider lowering it."
+        logger.warning(
+            "No qualifying rain events found for field capacity calculation. "
+            "Current RAIN_THRESHOLD_MM=%s. Consider lowering it.", rain_threshold_mm
         )
         return None
 
@@ -212,11 +212,10 @@ def detect_weighted_moisture(df: pd.DataFrame) -> pd.Series:
     # Normalise each reading to the depths it actually has: a depth missing from one reading must not
     # pull that reading (and the day's average) down. A reading with no depth at all becomes NaN.
     present_weight = moisture_values.notna().mul(weights, axis=1).sum(axis=1)
-    weighted_avg = weighted_sum / present_weight.where(present_weight > 0)
-    return weighted_avg
+    return weighted_sum / present_weight.where(present_weight > 0)
 
 
-def detect_irrigation_from_sm_resposne(
+def detect_irrigation_from_sm_response(
         df: pd.DataFrame,
         daily_rain: pd.Series,
         high_dose_threshold_mm: float,
@@ -368,7 +367,7 @@ def calculate_soil_analysis_metrics(dataset: List[DatasetScheme],
     precipitation_events_dates = [d.isoformat() for d in precipitation_series.index]
 
     gauge_high_dose = daily_rain[daily_rain >= settings.HIGH_DOSE_THRESHOLD_MM]
-    sm_detected = detect_irrigation_from_sm_resposne(
+    sm_detected = detect_irrigation_from_sm_response(
         df,
         daily_rain,
         high_dose_threshold_mm=settings.HIGH_DOSE_THRESHOLD_MM,
@@ -425,7 +424,7 @@ def calculate_irrigation_datapoints(dataset: List[DatasetScheme],
     daily_rain = df['rain'].resample("1D").sum()
 
     gauge_high_dose = daily_rain[daily_rain >= settings.HIGH_DOSE_THRESHOLD_MM]
-    sm_detected = detect_irrigation_from_sm_resposne(
+    sm_detected = detect_irrigation_from_sm_response(
         df,
         daily_rain,
         high_dose_threshold_mm=settings.HIGH_DOSE_THRESHOLD_MM,

@@ -16,8 +16,7 @@ def _create_jwt(
         subject: str
 ) -> str:
     to_encode = {"exp": expiration_time, "sub": str(subject)}
-    jw_token = jwt.encode(payload=to_encode, key=settings.JWT_KEY, algorithm=settings.JWT_ALGORITHM)
-    return jw_token
+    return jwt.encode(payload=to_encode, key=settings.JWT_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
 def create_token(
@@ -26,9 +25,7 @@ def create_token(
 ) -> str:
     expire = datetime.now() + timedelta(minutes=expiration_time)
 
-    jw_token = _create_jwt(expiration_time=expire, subject=subject)
-
-    return jw_token
+    return _create_jwt(expiration_time=expire, subject=subject)
 
 
 def decode_token(
@@ -38,11 +35,11 @@ def decode_token(
         payload = jwt.decode(
             access_token, settings.JWT_KEY, algorithms=[settings.JWT_ALGORITHM]
         )
-    except (jwt.PyJWTError, ValidationError):
+    except (jwt.PyJWTError, ValidationError) as error:
         raise HTTPException(
             status_code=403,
             detail="Could not validate credentials",
-        )
+        ) from error
 
     return payload["sub"]
 

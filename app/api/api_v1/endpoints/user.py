@@ -2,7 +2,7 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException
 from requests import RequestException
 from sqlalchemy.orm import Session
-from typing import Any
+from typing import Annotated, Any
 
 from api import deps
 from api.deps import is_not_using_gatekeeper
@@ -10,6 +10,7 @@ from models import User
 from schemas import Message, UserCreate, UserMe
 from crud import user
 from core import settings
+from core.config import GATEKEEPER_TIMEOUT_SECONDS
 
 
 router = APIRouter()
@@ -18,7 +19,7 @@ router = APIRouter()
 @router.post("/register/", response_model=Message)
 def register(
         user_information: UserCreate,
-        db: Session = Depends(deps.get_db)
+        db: Annotated[Session, Depends(deps.get_db)]
 ) -> Message:
     """
     Registration API for the service.
@@ -38,15 +39,17 @@ def register(
                 url=str(settings.GATEKEEPER_BASE_URL).strip("/") + "/api/register/",
                 headers={"Content-Type": "application/json"},
                 json={"username": user_information.email,
-                      "email": user_information.email, "password": user_information.password}
+                      "email": user_information.email, "password": user_information.password},
+                timeout=GATEKEEPER_TIMEOUT_SECONDS
             )
-        except RequestException:
+        except RequestException as error:
             raise HTTPException(
                 status_code=400,
                 detail="Error, can't connect to gatekeeper instance."
-            )
+            ) from error
 
-        if response.status_code / 100 != 2:
+        # GateKeeper answers a new account with 201 Created.
+        if not 200 <= response.status_code < 300:
             raise HTTPException(
                 status_code=400,
                 detail="Error, gatekeeper raise issue with request."
@@ -62,16 +65,14 @@ def register(
 
         user.create(db=db, obj_in=user_information)
 
-    response = Message(
+    return Message(
         message="You have successfully registered!"
     )
-
-    return response
 
 
 @router.get("/me/", response_model=UserMe, dependencies=[Depends(is_not_using_gatekeeper)])
 def get_me(
-        current_user: User = Depends(deps.get_current_user)
+        current_user: Annotated[User, Depends(deps.get_current_user)]
 ) -> Any:
     """
     Returns user email

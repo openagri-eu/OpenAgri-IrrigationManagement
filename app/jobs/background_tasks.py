@@ -1,38 +1,57 @@
+import datetime
+import logging
+
+import pandas as pd
+import requests
 from eto import ETo
 from requests import RequestException
+
+import db.session
+from core.config import settings
+from crud import eto
 from models import Location
 from schemas import EToInputData, EtoCreate
-from crud import eto
 
-import datetime
-import db.session
-import requests
-import pandas as pd
+logger = logging.getLogger(__name__)
+
+# The daily weather the ETo calculation needs, yesterday's and today's ([1] is today).
+FORECAST_DAILY_VARIABLES = (
+    "temperature_2m_max,temperature_2m_mean,relative_humidity_2m_mean,pressure_msl_mean,surface_pressure_mean,"
+    "wind_speed_10m_mean,temperature_2m_min"
+)
+
 
 def get_weather_data():
     session = db.session.SessionLocal()
+    try:
+        _store_todays_eto(session)
+    finally:
+        session.close()
 
+
+def _store_todays_eto(session):
     locations = session.query(Location).all()
 
     if len(locations) == 0:
-        session.close()
         return
 
     weather_info = []
-    for l in locations:
+    for location in locations:
         try:
             response = requests.get(
-                url="https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&daily=temperature_2m_max,"
-                    "temperature_2m_mean,relative_humidity_2m_mean,pressure_msl_mean,surface_pressure_mean,"
-                    "wind_speed_10m_mean,temperature_2m_min&timezone=auto&past_days=1&forecast_days=1".format(
-                    l.latitude,
-                    l.longitude),
+                url="{}?latitude={}&longitude={}&daily={}&timezone=auto&past_days=1&forecast_days=1".format(
+                    settings.OPEN_METEO_FORECAST_URL, location.latitude, location.longitude,
+                    FORECAST_DAILY_VARIABLES),
                 timeout=120
             )
         except RequestException:
+            logger.warning("Couldn't reach Open-Meteo for location %s; no ETo for it today.", location.id,
+                           exc_info=True)
             continue
 
-        if (response.status_code / 100) != 2:
+        if not 200 <= response.status_code < 300:
+            logger.warning("Open-Meteo answered HTTP %s for location %s; no ETo for it today.",
+                           response.status_code, location.id)
             continue
 
         body = response.json()
@@ -49,9 +68,11 @@ def get_weather_data():
                 sea_level=int(body["daily"]["pressure_msl_mean"][1])
             )
         except Exception:
+            logger.warning("Open-Meteo's weather for location %s couldn't be read; no ETo for it today.",
+                           location.id, exc_info=True)
             continue
 
-        weather_info.append((weather, l.latitude, l.longitude, l.id, body["elevation"]))
+        weather_info.append((weather, location.latitude, location.longitude, location.id, body["elevation"]))
 
     eto_calculations = []
 
@@ -70,6 +91,10 @@ def get_weather_data():
 
         eto_calculations.append((wi, eto_obj.eto_fao()))
 
-    eto.batch_create(db=session, obj_in=[EtoCreate(date=datetime.date.today(), value=c[1].iloc[0], location_id=c[0][3]) for c in eto_calculations])
-
-    session.close()
+    today = datetime.date.today()
+    stored = eto.batch_create(
+        db=session,
+        obj_in=[EtoCreate(date=today, value=c[1].iloc[0], location_id=c[0][3]) for c in eto_calculations]
+    )
+    if stored is not None:
+        logger.info("Stored today's ETo for %s of %s locations.", len(stored), len(locations))

@@ -46,7 +46,8 @@ def wilting_point_problem(field_capacity: float, wilting_point: float) -> Option
     the field capacity. None when it is.
     """
     if wilting_point >= field_capacity:
-        return "The wilting point ({}) must be lower than the field capacity ({}).".format(wilting_point, field_capacity)
+        return "The wilting point ({}) must be lower than the field capacity ({}).".format(
+            wilting_point, field_capacity)
     return None
 
 
