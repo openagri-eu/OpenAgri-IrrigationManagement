@@ -55,7 +55,9 @@ These have no default in the code and must be set (`GATEKEEPER_BASE_URL` and `CO
 | `USING_GATEKEEPER` | `True` | `True` when running behind OpenAgri GateKeeper: tokens are checked by GateKeeper and the service registers its APIs there at startup. A crop's Kc (`crop` and `stage`) can only be used with `True`. |
 | `GATEKEEPER_BASE_URL`, `GATEKEEPER_USERNAME`, `GATEKEEPER_PASSWORD` | `http://gatekeeper:8001/`, none, none | GateKeeper's address and the account used to register the APIs. Farm Calendar (parcels, crops) and the weather service are reached through GateKeeper's proxy at this address. |
 | `SERVICE_NAME` | `irrigation` | Name registered in GateKeeper, which reaches the service at `http://SERVICE_NAME:SERVICE_PORT/`. |
- |
+| `OPEN_METEO_HISTORICAL_URL` | `https://historical-forecast-api.open-meteo.com/v1/forecast` | Open-Meteo's history API, for the ETo of past days (`GET /api/v1/eto/fetch-and-store-eto/`). |
+| `OPEN_METEO_FORECAST_URL` | `https://api.open-meteo.com/v1/forecast` | Open-Meteo's forecast API, for the weather the nightly job calculates each location's ETo from. |
+| `OPENTOPODATA_URL` | `https://api.opentopodata.org/v1/eudem25m` | The OpenTopoData data set that confirms a new location is in Europe (an elevation in EU-DEM 25 m). |
 | `TAG`, `DOCKER_REGISTRY`, `SOURCE_REPO` | `latest`, `openagri-eu` | Used by `compose.yaml` only: the image is `ghcr.io/${DOCKER_REGISTRY}/openagri-irrigationmanagement:${TAG}`. |
 
 #### Rain & Irrigation Settings
@@ -124,6 +126,8 @@ The tests are in `app/tests` and need no database or other service. From the rep
 ```
 python -m pytest app/tests
 ```
+
+`ruff check .` checks the code with the rules in `ruff.toml`. GitHub runs both on every push and pull request (`.github/workflows/tests.yml`).
 
 # A List of APIs
 
@@ -207,7 +211,7 @@ When a sensor depth is not installed, some data pipelines serialize the missing 
 
 We welcome first-time contributions!
 
-See our [Contributing Guide](CONTRIBUTE.md)
+See our [Contributing Guide](CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](SECURITY.md), and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 You can also open an issue to discuss ideas.
 
