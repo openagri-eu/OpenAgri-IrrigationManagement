@@ -1,5 +1,4 @@
 import requests
-from fastapi import APIRouter
 from requests import RequestException
 
 from core.config import settings
@@ -26,15 +25,21 @@ def register_apis_to_gatekeeper():
     refresh = temp["refresh"]
 
 
-    # Registration
+    # Registration: every route of these routers, under its prefix. The routes are read from the routers
+    # themselves, because FastAPI 0.13x and later no longer copies routes into a router that includes them.
 
-    apis_to_register = APIRouter()
+    routers_to_register = (
+        ("/dataset", dataset.router),
+        ("/eto", eto.router),
+        ("/location", location.router),
+    )
+    apis_to_register = [
+        (prefix + route.path, route.methods)
+        for prefix, router in routers_to_register
+        for route in router.routes
+    ]
 
-    apis_to_register.include_router(dataset.router, prefix="/dataset")
-    apis_to_register.include_router(eto.router, prefix="/eto")
-    apis_to_register.include_router(location.router, prefix="/location")
-
-    for api in apis_to_register.routes:
+    for path, methods in apis_to_register:
 
         try:
             requests.post(
@@ -43,8 +48,8 @@ def register_apis_to_gatekeeper():
                 json={
                     "base_url": "http://{}:{}/".format(settings.SERVICE_NAME, settings.SERVICE_PORT),
                     "service_name": settings.SERVICE_NAME,
-                    "endpoint": "api/v1/" + api.path.strip("/"),
-                    "methods": list(api.methods)
+                    "endpoint": "api/v1/" + path.strip("/"),
+                    "methods": list(methods)
                 }
             )
         except RequestException:
