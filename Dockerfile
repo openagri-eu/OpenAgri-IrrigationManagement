@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.source=${SOURCE_REPO}
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-ENV PIP_VERSION_TO_INSTALL="24.0"
+ENV PIP_VERSION_TO_INSTALL="26.3"
 
 # install essential OS libs
 RUN apt-get update && \
