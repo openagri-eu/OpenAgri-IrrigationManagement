@@ -1,5 +1,6 @@
 # Exact versions of every installed package, taken from the image that ran correctly (ghcr :latest of 24 September 2026)
 # and updated on 7 December 2026 for security fixes (FastAPI 0.165.2 with Starlette 1.10.0, requests, python-dotenv, certifi).
+# (named requirements-lock.txt so Dependabot updates it together with requirements.txt)
 # requirements.txt pins only the direct dependencies; without this file a new build picks up newer indirect ones
 # (in December 2026: SQLAlchemy 2.1, whose default PostgreSQL driver is psycopg 3, which isn't installed, so alembic failed at start-up).
 # Used by the Dockerfile with pip's -c option. To upgrade a package, change it here and in requirements.txt together.

@@ -31,7 +31,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpq-dev
 
       - name: Install dependencies
-        run: pip install -r requirements.txt -c constraints.txt ruff==0.17.6
+        run: pip install -r requirements.txt -c requirements-lock.txt ruff==0.17.6
 
       - name: Check the code
         run: ruff check .

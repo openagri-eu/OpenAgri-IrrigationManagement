@@ -17,7 +17,7 @@ You need Python 3.12 and, for psycopg2, the PostgreSQL client headers (`libpq-de
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt -c constraints.txt
+pip install -r requirements.txt -c requirements-lock.txt
 cp .env.example .env    # then fill in at least the database settings and JWT_KEY
 ```
 
@@ -38,7 +38,8 @@ python -m pytest app/tests
 - A model change needs its migration in `alembic/versions`, made with `alembic revision --autogenerate`.
 - Keep settings in the environment (`app/core/config.py` reads them); document a new one in `.env.example` and
   the README.
-- To upgrade a package, change it in `requirements.txt` and `constraints.txt` together.
+- To upgrade a package, change it in `requirements.txt` and `requirements-lock.txt` together (Dependabot's pull requests do
+  this for you).
 - Write commit messages as one short line that says what changes and why.
 
 ## Licence

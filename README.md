@@ -104,7 +104,7 @@ There are two ways to install this service, via docker (preferred) or directly f
 
 When deploying from source, use python 3.12 (the version of the service's image). Also, you should use a [venv](https://peps.python.org/pep-0405/) when doing this.
 
-A list of libraries that are required for this service is present in the "requirements.txt" file. This service uses FastAPI as a web framework to serve APIs, alembic for database migrations and sqlalchemy for database ORM mapping. Install them with `pip install -r requirements.txt -c constraints.txt`; `constraints.txt` pins every installed package to the versions of the working image.
+A list of libraries that are required for this service is present in the "requirements.txt" file. This service uses FastAPI as a web framework to serve APIs, alembic for database migrations and sqlalchemy for database ORM mapping. Install them with `pip install -r requirements.txt -c requirements-lock.txt`; `requirements-lock.txt` pins every installed package to the versions of the working image.
 
 The service reads its settings from the environment, not from the `.env` file itself, so they must be set there. Then, from the repository root, `./entrypoint.sh <port>` runs the database migrations (`alembic upgrade head`) and starts the service with uvicorn. Note that it writes the database settings into `alembic.ini` in place.
 
