@@ -10,7 +10,7 @@ ETo==1.1.2 # 1.1.0 calls numpy.in1d, which numpy 2.4 removed, so the nightly ETo
 APScheduler==3.10.4
 password-validator==1.0 # Enforceable rules for passwords
 passlib==1.7.4 # For password managment
-argon2_cffi==23.1.0 # Backend for Argon encryption
+argon2_cffi==25.1.0 # Backend for Argon encryption
 pandas==2.2.3 # Don't update to 3.0.0 because the ETo lib will stop working
 python-dotenv==1.2.4
 shapely==2.0.6
